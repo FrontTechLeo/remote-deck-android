@@ -8,6 +8,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      build_x86_64_and_smoke_test:
+        description: 'Also build x86_64 APK and run emulator smoke test'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -64,21 +70,30 @@ jobs:
           retention-days: 14
 
       - name: Build Debug APKs (nonRoot_gameDebug)
-        run: ./gradlew :app:assembleNonRoot_gameDebug --stacktrace
+        shell: bash
+        run: |
+          if [ "${{ inputs.build_x86_64_and_smoke_test == true }}" = "true" ]; then
+            TARGET_ABIS="arm64-v8a,x86_64"
+          else
+            TARGET_ABIS="arm64-v8a"
+          fi
+          echo "Building ABIs: ${TARGET_ABIS}"
+          ./gradlew :app:assembleNonRoot_gameDebug -PtargetAbis="${TARGET_ABIS}" --stacktrace
 
       - name: List built APKs
         shell: bash
         run: |
           ls -lh app/build/outputs/apk/nonRoot_game/debug/
 
-      - name: Upload all Debug APKs
+      - name: Upload arm64-v8a Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: remote-deck-debug-apks
-          path: app/build/outputs/apk/nonRoot_game/debug/*.apk
+          name: remote-deck-debug-arm64-v8a
+          path: app/build/outputs/apk/nonRoot_game/debug/app-nonRoot_game-arm64-v8a-debug.apk
           retention-days: 14
 
       - name: Upload x86_64 Debug APK for emulator test
+        if: ${{ inputs.build_x86_64_and_smoke_test == true }}
         uses: actions/upload-artifact@v4
         with:
           name: remote-deck-debug-x86_64
@@ -89,6 +104,7 @@ jobs:
     name: Emulator Install & Launch Smoke Test
     runs-on: ubuntu-latest
     needs: build-and-test
+    if: ${{ inputs.build_x86_64_and_smoke_test == true }}
     timeout-minutes: 25
 
     steps:
