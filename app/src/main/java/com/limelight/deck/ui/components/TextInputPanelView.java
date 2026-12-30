@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.limelight.deck.core.KeyMap;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.core.SessionHistory;
 import com.limelight.deck.input.DeckInputDispatcher;
 import com.limelight.deck.ui.DeckTheme;
@@ -48,6 +49,7 @@ public final class TextInputPanelView extends LinearLayout {
     private boolean autoClear = true;
     private boolean compactTyping = false;
     private Runnable onModeChanged;
+    private PanelOpacityPreset opacityPreset = PanelOpacityPreset.TRANSLUCENT;
 
     public TextInputPanelView(Context context, DeckInputDispatcher dispatcher, SessionHistory history, boolean compact) {
         super(context);
@@ -162,6 +164,31 @@ public final class TextInputPanelView extends LinearLayout {
         this.onModeChanged = onModeChanged;
     }
 
+    /**
+     * Updates panel translucency without recreating, detaching, or re-adding editText.
+     */
+    public void applyOpacity(PanelOpacityPreset preset) {
+        if (preset == null) {
+            return;
+        }
+        this.opacityPreset = preset;
+        editText.setBackground(DeckTheme.roundedRect(
+                getContext(),
+                DeckTheme.SURFACE_1,
+                DeckTheme.BORDER,
+                preset.inputBgAlpha,
+                preset.strokeAlpha,
+                10f,
+                1f
+        ));
+        if (preset == PanelOpacityPreset.TRANSPARENT) {
+            editText.setShadowLayer(4f, 0f, 1f, 0xCC000000);
+        } else {
+            editText.setShadowLayer(0f, 0f, 0f, 0);
+        }
+        ChipViews.applyOpacityTree(this, preset);
+    }
+
     public void setCompactTyping(boolean compactTyping) {
         if (this.compactTyping == compactTyping) {
             return;
@@ -257,5 +284,6 @@ public final class TextInputPanelView extends LinearLayout {
             chip.setMaxWidth(maxW);
             historyRow.addView(chip, ChipViews.wrapParams(i == items.size() - 1 ? 0 : gap));
         }
+        ChipViews.applyOpacityTree(historyRow, opacityPreset);
     }
 }

@@ -12,6 +12,7 @@ import android.widget.TextView;
 import com.limelight.deck.bridge.DeckSessionBridge;
 import com.limelight.deck.core.KeyMap;
 import com.limelight.deck.core.ModifierStateMachine;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.core.SensitivityPreset;
 import com.limelight.deck.input.DeckInputDispatcher;
 import com.limelight.deck.input.TrackpadController;
@@ -34,7 +35,8 @@ public final class TrackpadPanelView extends LinearLayout {
 
     private final TextView padHint;
     private final FrameLayout padSurface;
-    private final View hScrollStrip;
+    private final TextView vStrip;
+    private final TextView hStrip;
     private final LinearLayout speedPickerRow;
     private final TextView speedChip;
     private final TextView hScrollChip;
@@ -45,6 +47,7 @@ public final class TrackpadPanelView extends LinearLayout {
     private boolean showHScroll = false;
     private boolean tempDragging = false;
     private Runnable onPrefsChanged;
+    private PanelOpacityPreset opacityPreset = PanelOpacityPreset.TRANSLUCENT;
 
     public TrackpadPanelView(
             Context context,
@@ -100,35 +103,40 @@ public final class TrackpadPanelView extends LinearLayout {
         mainRow.addView(padSurface, padLp);
 
         // Right-side independent vertical scroll strip
-        TextView vStrip = new TextView(context);
+        vStrip = new TextView(context);
         vStrip.setText("↕\n滚\n轮");
         vStrip.setGravity(Gravity.CENTER);
         vStrip.setTextSize(10f);
         vStrip.setTextColor(DeckTheme.TEXT_MUTED);
-        vStrip.setBackground(DeckTheme.roundedRect(context, DeckTheme.SURFACE_1, DeckTheme.BORDER, 8f, 1f));
+        vStrip.setBackground(DeckTheme.roundedRect(
+                context, DeckTheme.SURFACE_1, DeckTheme.BORDER,
+                opacityPreset.inputBgAlpha, opacityPreset.strokeAlpha, 8f, 1f));
         attachScrollStripListener(vStrip, false);
         mainRow.addView(vStrip, new LinearLayout.LayoutParams(DeckTheme.dp(context, compact ? 28f : 34f), LayoutParams.MATCH_PARENT));
         addView(mainRow, mainLp);
 
         // Optional bottom horizontal scroll strip
-        TextView hStrip = new TextView(context);
+        hStrip = new TextView(context);
         hStrip.setText("↔ 横向滚动");
         hStrip.setGravity(Gravity.CENTER);
         hStrip.setTextSize(10f);
         hStrip.setTextColor(DeckTheme.TEXT_MUTED);
-        hStrip.setBackground(DeckTheme.roundedRect(context, DeckTheme.SURFACE_1, DeckTheme.BORDER, 7f, 1f));
+        hStrip.setBackground(DeckTheme.roundedRect(
+                context, DeckTheme.SURFACE_1, DeckTheme.BORDER,
+                opacityPreset.inputBgAlpha, opacityPreset.strokeAlpha, 7f, 1f));
         attachScrollStripListener(hStrip, true);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, DeckTheme.dp(context, 28f));
         hLp.bottomMargin = gap;
         hStrip.setVisibility(showHScroll ? View.VISIBLE : View.GONE);
-        this.hScrollStrip = hStrip;
         addView(hStrip, hLp);
 
         // Expandable sensitivity picker row
         speedPickerRow = new LinearLayout(context);
         speedPickerRow.setOrientation(HORIZONTAL);
         speedPickerRow.setGravity(Gravity.CENTER_VERTICAL);
-        speedPickerRow.setBackground(DeckTheme.roundedRect(context, DeckTheme.SURFACE_1, DeckTheme.BORDER, 8f, 1f));
+        speedPickerRow.setBackground(DeckTheme.roundedRect(
+                context, DeckTheme.SURFACE_1, DeckTheme.BORDER,
+                opacityPreset.inputBgAlpha, opacityPreset.strokeAlpha, 8f, 1f));
         int sp = DeckTheme.dp(context, 5f);
         speedPickerRow.setPadding(sp, sp, sp, sp);
         TextView label = new TextView(context);
@@ -165,7 +173,7 @@ public final class TrackpadPanelView extends LinearLayout {
         });
         hScrollChip = ChipViews.createChip(context, "", compact, () -> {
             showHScroll = !showHScroll;
-            hScrollStrip.setVisibility(showHScroll ? View.VISIBLE : View.GONE);
+            hStrip.setVisibility(showHScroll ? View.VISIBLE : View.GONE);
             syncState();
             notifyPrefsChanged();
         });
@@ -203,6 +211,33 @@ public final class TrackpadPanelView extends LinearLayout {
         this.onPrefsChanged = onPrefsChanged;
     }
 
+    public void applyOpacity(PanelOpacityPreset preset) {
+        if (preset == null) {
+            return;
+        }
+        this.opacityPreset = preset;
+        vStrip.setBackground(DeckTheme.roundedRect(
+                getContext(), DeckTheme.SURFACE_1, DeckTheme.BORDER,
+                preset.inputBgAlpha, preset.strokeAlpha, 8f, 1f));
+        hStrip.setBackground(DeckTheme.roundedRect(
+                getContext(), DeckTheme.SURFACE_1, DeckTheme.BORDER,
+                preset.inputBgAlpha, preset.strokeAlpha, 7f, 1f));
+        speedPickerRow.setBackground(DeckTheme.roundedRect(
+                getContext(), DeckTheme.SURFACE_1, DeckTheme.BORDER,
+                preset.inputBgAlpha, preset.strokeAlpha, 8f, 1f));
+        updateHintAndBorder();
+        if (preset == PanelOpacityPreset.TRANSPARENT) {
+            padHint.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+            vStrip.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+            hStrip.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+        } else {
+            padHint.setShadowLayer(0f, 0f, 0f, 0);
+            vStrip.setShadowLayer(0f, 0f, 0f, 0);
+            hStrip.setShadowLayer(0f, 0f, 0f, 0);
+        }
+        ChipViews.applyOpacityTree(this, preset);
+    }
+
     public void syncState() {
         SensitivityPreset cur = dispatcher.getSensitivity();
         speedChip.setText("速度:" + cur.label + " ▾");
@@ -226,30 +261,57 @@ public final class TrackpadPanelView extends LinearLayout {
     }
 
     private void updateHintAndBorder() {
+        int borderColor;
+        float borderAlpha;
+        float borderWidth;
         if (dispatcher.isDragLocked() || tempDragging) {
-            padSurface.setBackground(DeckTheme.roundedRect(getContext(), DeckTheme.SURFACE_PAD, DeckTheme.WARNING, 10f, 1.5f));
+            borderColor = DeckTheme.WARNING;
+            borderAlpha = Math.max(0.85f, opacityPreset.strokeAlpha);
+            borderWidth = 1.5f;
             padHint.setText(dispatcher.isDragLocked() ? "拖拽锁已开启 · 可抬手连续拖选" : "正在拖拽选区…");
             padHint.setTextColor(DeckTheme.WARNING);
         } else if (dispatcher.isPrecision()) {
-            padSurface.setBackground(DeckTheme.roundedRect(getContext(), DeckTheme.SURFACE_PAD, DeckTheme.INFO, 10f, 1.5f));
+            borderColor = DeckTheme.INFO;
+            borderAlpha = Math.max(0.85f, opacityPreset.strokeAlpha);
+            borderWidth = 1.5f;
             padHint.setText("🎯 微调模式 · 线性慢速精准定位");
             padHint.setTextColor(DeckTheme.INFO);
         } else {
-            padSurface.setBackground(DeckTheme.roundedRect(getContext(), DeckTheme.SURFACE_PAD, DeckTheme.BORDER, 10f, 1f));
+            borderColor = DeckTheme.BORDER;
+            borderAlpha = opacityPreset.strokeAlpha;
+            borderWidth = 1f;
             padHint.setText("单指移动/轻点 · 双击拖选 · 双指右键/滚轮");
             padHint.setTextColor(DeckTheme.TEXT_MUTED);
         }
+        padSurface.setBackground(DeckTheme.roundedRect(
+                getContext(),
+                DeckTheme.SURFACE_PAD,
+                borderColor,
+                opacityPreset.padBgAlpha,
+                borderAlpha,
+                10f,
+                borderWidth
+        ));
     }
 
     private void attachScrollStripListener(View strip, boolean horizontal) {
         final float[] last = new float[1];
+        final float radiusDp = horizontal ? 7f : 8f;
         strip.setOnTouchListener((v, event) -> {
             int action = event.getActionMasked();
             switch (action) {
                 case MotionEvent.ACTION_DOWN:
                     v.requestUnbufferedDispatch(event);
                     last[0] = horizontal ? event.getX() : event.getY();
-                    v.setBackground(DeckTheme.roundedRect(getContext(), DeckTheme.SURFACE_2, DeckTheme.ACCENT, 8f, 1f));
+                    v.setBackground(DeckTheme.roundedRect(
+                            getContext(),
+                            DeckTheme.SURFACE_2,
+                            DeckTheme.ACCENT,
+                            Math.max(0.65f, opacityPreset.chipBgAlpha),
+                            Math.max(0.85f, opacityPreset.strokeAlpha),
+                            radiusDp,
+                            1f
+                    ));
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     int hist = event.getHistorySize();
@@ -274,7 +336,15 @@ public final class TrackpadPanelView extends LinearLayout {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    v.setBackground(DeckTheme.roundedRect(getContext(), DeckTheme.SURFACE_1, DeckTheme.BORDER, 8f, 1f));
+                    v.setBackground(DeckTheme.roundedRect(
+                            getContext(),
+                            DeckTheme.SURFACE_1,
+                            DeckTheme.BORDER,
+                            opacityPreset.inputBgAlpha,
+                            opacityPreset.strokeAlpha,
+                            radiusDp,
+                            1f
+                    ));
                     return true;
                 default:
                     return false;

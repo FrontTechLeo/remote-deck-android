@@ -9,6 +9,7 @@ import android.widget.TextView;
 import com.limelight.deck.bridge.DeckSessionBridge;
 import com.limelight.deck.core.KeyMap;
 import com.limelight.deck.core.ModifierStateMachine;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.input.DeckInputDispatcher;
 import com.limelight.deck.ui.DeckTheme;
 
@@ -21,6 +22,7 @@ public final class SelectionPanelView extends ScrollView {
     private final DeckInputDispatcher dispatcher;
     private final boolean compact;
     private final TextView shiftLockBtn;
+    private PanelOpacityPreset opacityPreset = PanelOpacityPreset.TRANSLUCENT;
 
     public SelectionPanelView(Context context, DeckInputDispatcher dispatcher, DeckSessionBridge bridge, boolean compact) {
         super(context);
@@ -144,6 +146,15 @@ public final class SelectionPanelView extends ScrollView {
         content.addView(nudgeRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        syncState();
+    }
+
+    public void applyOpacity(PanelOpacityPreset preset) {
+        if (preset == null) {
+            return;
+        }
+        this.opacityPreset = preset;
+        ChipViews.applyOpacityTree(this, preset);
         syncState();
     }
 

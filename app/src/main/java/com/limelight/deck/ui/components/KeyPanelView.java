@@ -9,14 +9,20 @@ import android.widget.TextView;
 
 import com.limelight.deck.bridge.DeckSessionBridge;
 import com.limelight.deck.core.KeyMap;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.input.DeckInputDispatcher;
 import com.limelight.deck.ui.DeckTheme;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Grouped PC shortcut panel: System & Windows, Navigation & Editing, Terminal & Clipboard, F1–F12,
  * plus one-tap releaseAll anti-stuck-key button.
  */
 public final class KeyPanelView extends ScrollView {
+    private final List<TextView> sectionLabels = new ArrayList<>();
+    private PanelOpacityPreset opacityPreset = PanelOpacityPreset.TRANSLUCENT;
 
     public KeyPanelView(Context context, DeckInputDispatcher dispatcher, DeckSessionBridge bridge, boolean compact) {
         super(context);
@@ -70,6 +76,22 @@ public final class KeyPanelView extends ScrollView {
         parent.addView(wrap, sectionLp(gap));
     }
 
+    public void applyOpacity(PanelOpacityPreset preset) {
+        if (preset == null) {
+            return;
+        }
+        this.opacityPreset = preset;
+        boolean useShadow = preset == PanelOpacityPreset.TRANSPARENT;
+        for (TextView label : sectionLabels) {
+            if (useShadow) {
+                label.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+            } else {
+                label.setShadowLayer(0f, 0f, 0f, 0);
+            }
+        }
+        ChipViews.applyOpacityTree(this, preset);
+    }
+
     private void addLabel(LinearLayout parent, Context context, String title, int gap) {
         TextView tv = new TextView(context);
         tv.setText(title);
@@ -77,6 +99,7 @@ public final class KeyPanelView extends ScrollView {
         tv.setTextSize(11f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = gap / 2 + 1;
+        sectionLabels.add(tv);
         parent.addView(tv, lp);
     }
 
