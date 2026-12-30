@@ -70,6 +70,11 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
     private DrawerTab activeTab = DrawerTab.TRACKPAD;
     private PanelOpacityPreset opacityPreset;
     private int currentImeInsetPx = 0;
+    private boolean drawerPendingReposition = false;
+    private boolean drawerPendingReclamp = false;
+    private float pendingDrawerFracX = 1f;
+    private float pendingDrawerFracY = 0.55f;
+    private final Runnable viewportResizeRunnable = this::applyViewportResize;
 
     public LandscapeOverlayDeckView(
             Context context,
@@ -152,6 +157,20 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         drawer.setAlpha(opacityPreset.contentAlpha);
         drawer.setPadding(pad, pad, pad, pad);
         drawer.setVisibility(View.GONE);
+        drawer.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (!drawerOpen || v.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            if (drawerPendingReposition) {
+                drawerPendingReposition = false;
+                drawerPendingReclamp = false;
+                FloatingDragHelper.applyNormalizedPosition(
+                        drawer, marginPx, currentImeInsetPx, pendingDrawerFracX, pendingDrawerFracY);
+            } else if (drawerPendingReclamp) {
+                drawerPendingReclamp = false;
+                FloatingDragHelper.reclamp(drawer, marginPx, currentImeInsetPx);
+            }
+        });
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -230,13 +249,36 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
     }
 
     public void setDrawerOpen(boolean open) {
+        boolean wasVisible = drawer.getVisibility() == View.VISIBLE;
         this.drawerOpen = open;
-        drawer.setVisibility(open ? View.VISIBLE : View.GONE);
         if (open) {
             float[] saved = getSavedPosition(DeckPreferences.SLOT_LANDSCAPE_DRAWER);
-            float fx = (saved != null && saved.length >= 2) ? saved[0] : 1f;
-            float fy = (saved != null && saved.length >= 2) ? saved[1] : 0.55f;
-            FloatingDragHelper.applyNormalizedPosition(drawer, marginPx, currentImeInsetPx, fx, fy);
+            final float fx = (saved != null && saved.length >= 2) ? saved[0] : 1f;
+            final float fy = (saved != null && saved.length >= 2) ? saved[1] : 0.55f;
+            if (!wasVisible || drawer.isLayoutRequested()) {
+                pendingDrawerFracX = fx;
+                pendingDrawerFracY = fy;
+                drawerPendingReposition = true;
+                drawerPendingReclamp = false;
+                drawer.setVisibility(View.VISIBLE);
+                drawer.post(() -> {
+                    if (!drawerOpen || !drawerPendingReposition || drawer.isLayoutRequested()) {
+                        return;
+                    }
+                    drawerPendingReposition = false;
+                    FloatingDragHelper.applyNormalizedPosition(
+                            drawer, marginPx, currentImeInsetPx, pendingDrawerFracX, pendingDrawerFracY);
+                });
+            } else {
+                drawerPendingReposition = false;
+                drawerPendingReclamp = false;
+                drawer.setVisibility(View.VISIBLE);
+                FloatingDragHelper.applyNormalizedPosition(drawer, marginPx, currentImeInsetPx, fx, fy);
+            }
+        } else {
+            drawerPendingReposition = false;
+            drawerPendingReclamp = false;
+            drawer.setVisibility(View.GONE);
         }
         syncState();
     }
@@ -268,6 +310,8 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
     }
 
     public void resetPositions() {
+        drawerPendingReposition = false;
+        drawerPendingReclamp = false;
         FloatingDragHelper.applyNormalizedPosition(capsule, marginPx, currentImeInsetPx, 1f, 0f);
         FloatingDragHelper.applyNormalizedPosition(drawer, marginPx, currentImeInsetPx, 1f, 0.55f);
     }
@@ -278,15 +322,27 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         if (w <= 0 || h <= 0) {
             return;
         }
+        removeCallbacks(viewportResizeRunnable);
+        post(viewportResizeRunnable);
+    }
+
+    private void applyViewportResize() {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
         int[] drawerSize = computeDrawerSize(w, h);
         LayoutParams drLp = (LayoutParams) drawer.getLayoutParams();
         boolean drawerSizeChanged = drLp != null && (drLp.width != drawerSize[0] || drLp.height != drawerSize[1]);
         if (drawerSizeChanged) {
+            if (drawerOpen && drawer.getVisibility() == View.VISIBLE && !drawerPendingReposition) {
+                drawerPendingReclamp = true;
+            }
             drLp.width = drawerSize[0];
             drLp.height = drawerSize[1];
             drawer.setLayoutParams(drLp);
-            drawer.post(() -> FloatingDragHelper.reclamp(drawer, marginPx, currentImeInsetPx));
-        } else {
+        } else if (drawerOpen && drawer.getVisibility() == View.VISIBLE) {
             FloatingDragHelper.reclamp(drawer, marginPx, currentImeInsetPx);
         }
         capsule.reclamp();

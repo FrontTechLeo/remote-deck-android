@@ -87,6 +87,11 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
     private PanelTab activeTab = PanelTab.INPUT;
     private PanelOpacityPreset opacityPreset;
     private int currentImeInsetPx = 0;
+    private boolean drawerPendingReposition = false;
+    private boolean drawerPendingReclamp = false;
+    private float pendingDrawerFracX = 0.5f;
+    private float pendingDrawerFracY = 0.80f;
+    private final Runnable viewportResizeRunnable = this::applyViewportResize;
 
     public TabletAdaptiveDeckView(
             Context context,
@@ -250,6 +255,20 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
         floatingDrawer.setAlpha(opacityPreset.contentAlpha);
         floatingDrawer.setPadding(pad, pad, pad, pad);
         floatingDrawer.setVisibility(View.GONE);
+        floatingDrawer.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (!drawerOpen || v.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            if (drawerPendingReposition) {
+                drawerPendingReposition = false;
+                drawerPendingReclamp = false;
+                FloatingDragHelper.applyNormalizedPosition(
+                        floatingDrawer, marginPx, currentImeInsetPx, pendingDrawerFracX, pendingDrawerFracY);
+            } else if (drawerPendingReclamp) {
+                drawerPendingReclamp = false;
+                FloatingDragHelper.reclamp(floatingDrawer, marginPx, currentImeInsetPx);
+            }
+        });
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -369,13 +388,36 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
     }
 
     public void setDrawerOpen(boolean open) {
+        boolean wasVisible = floatingDrawer.getVisibility() == View.VISIBLE;
         this.drawerOpen = open;
-        floatingDrawer.setVisibility(open ? View.VISIBLE : View.GONE);
         if (open) {
             float[] saved = getSavedPosition(DeckPreferences.SLOT_TABLET_DRAWER);
-            float fx = (saved != null && saved.length >= 2) ? saved[0] : 0.5f;
-            float fy = (saved != null && saved.length >= 2) ? saved[1] : 0.80f;
-            FloatingDragHelper.applyNormalizedPosition(floatingDrawer, marginPx, currentImeInsetPx, fx, fy);
+            final float fx = (saved != null && saved.length >= 2) ? saved[0] : 0.5f;
+            final float fy = (saved != null && saved.length >= 2) ? saved[1] : 0.80f;
+            if (!wasVisible || floatingDrawer.isLayoutRequested()) {
+                pendingDrawerFracX = fx;
+                pendingDrawerFracY = fy;
+                drawerPendingReposition = true;
+                drawerPendingReclamp = false;
+                floatingDrawer.setVisibility(View.VISIBLE);
+                floatingDrawer.post(() -> {
+                    if (!drawerOpen || !drawerPendingReposition || floatingDrawer.isLayoutRequested()) {
+                        return;
+                    }
+                    drawerPendingReposition = false;
+                    FloatingDragHelper.applyNormalizedPosition(
+                            floatingDrawer, marginPx, currentImeInsetPx, pendingDrawerFracX, pendingDrawerFracY);
+                });
+            } else {
+                drawerPendingReposition = false;
+                drawerPendingReclamp = false;
+                floatingDrawer.setVisibility(View.VISIBLE);
+                FloatingDragHelper.applyNormalizedPosition(floatingDrawer, marginPx, currentImeInsetPx, fx, fy);
+            }
+        } else {
+            drawerPendingReposition = false;
+            drawerPendingReclamp = false;
+            floatingDrawer.setVisibility(View.GONE);
         }
         syncState();
     }
@@ -413,6 +455,8 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
     }
 
     public void resetPositions() {
+        drawerPendingReposition = false;
+        drawerPendingReclamp = false;
         FloatingDragHelper.applyNormalizedPosition(miniPill, marginPx, currentImeInsetPx, 1f, 1f);
         FloatingDragHelper.applyNormalizedPosition(edgeBar, marginPx, currentImeInsetPx, 0.5f, 1f);
         FloatingDragHelper.applyNormalizedPosition(floatingDrawer, marginPx, currentImeInsetPx, 0.5f, 0.80f);
@@ -424,15 +468,27 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
         if (w <= 0 || h <= 0) {
             return;
         }
+        removeCallbacks(viewportResizeRunnable);
+        post(viewportResizeRunnable);
+    }
+
+    private void applyViewportResize() {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
         int[] drawerSize = computeDrawerSize(w, h);
         LayoutParams drLp = (LayoutParams) floatingDrawer.getLayoutParams();
         boolean drawerSizeChanged = drLp != null && (drLp.width != drawerSize[0] || drLp.height != drawerSize[1]);
         if (drawerSizeChanged) {
+            if (drawerOpen && floatingDrawer.getVisibility() == View.VISIBLE && !drawerPendingReposition) {
+                drawerPendingReclamp = true;
+            }
             drLp.width = drawerSize[0];
             drLp.height = drawerSize[1];
             floatingDrawer.setLayoutParams(drLp);
-            floatingDrawer.post(() -> FloatingDragHelper.reclamp(floatingDrawer, marginPx, currentImeInsetPx));
-        } else {
+        } else if (drawerOpen && floatingDrawer.getVisibility() == View.VISIBLE) {
             FloatingDragHelper.reclamp(floatingDrawer, marginPx, currentImeInsetPx);
         }
         miniPill.reclamp();
