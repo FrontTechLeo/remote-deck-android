@@ -1,21 +1,25 @@
 package com.limelight.deck.ui;
 
 import android.content.Context;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.limelight.deck.bridge.DeckPreferences;
 import com.limelight.deck.bridge.DeckSessionBridge;
 import com.limelight.deck.bridge.DeckSessionState;
 import com.limelight.deck.core.FormFactorClassifier;
 import com.limelight.deck.core.KeyMap;
 import com.limelight.deck.core.ModifierStateMachine;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.core.SessionHistory;
 import com.limelight.deck.input.DeckInputDispatcher;
 import com.limelight.deck.ui.components.ChipViews;
 import com.limelight.deck.ui.components.ControlBarView;
+import com.limelight.deck.ui.components.FloatingDragHelper;
 import com.limelight.deck.ui.components.KeyPanelView;
 import com.limelight.deck.ui.components.SelectionPanelView;
 import com.limelight.deck.ui.components.TextInputPanelView;
@@ -36,6 +40,9 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
         void onCycleZoom();
         void onOpenMoreMenu();
         void onTrackpadPrefsChanged();
+        void onCycleOpacity();
+        float[] getSavedPosition(String slotKey);
+        void onSavePosition(String slotKey, float fracX, float fracY);
     }
 
     private enum PanelTab {
@@ -52,17 +59,21 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
     }
 
     private final DeckInputDispatcher dispatcher;
-    private final LinearLayout miniPill;
+    private final HostActions actions;
+    private final int marginPx;
+    private final FloatingDragHelper.DraggableLinearLayout miniPill;
     private final TextView miniBadge;
-    private final LinearLayout edgeBar;
+    private final FloatingDragHelper.DraggableLinearLayout edgeBar;
     private final TextView modeChip;
     private final TextView zoomChip;
     private final TextView dragLockChip;
     private final TextView precisionChip;
     private final TextView metricsChip;
+    private final TextView barOpacityChip;
     private final EnumMap<ModifierStateMachine.Modifier, TextView> modChips = new EnumMap<>(ModifierStateMachine.Modifier.class);
 
     private final LinearLayout floatingDrawer;
+    private final TextView drawerOpacityChip;
     private final ControlBarView drawerControlBar;
     private final TrackpadPanelView trackpadPanel;
     private final SelectionPanelView selectionPanel;
@@ -74,6 +85,8 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
     private boolean userCollapsed = false;
     private boolean drawerOpen = false;
     private PanelTab activeTab = PanelTab.INPUT;
+    private PanelOpacityPreset opacityPreset;
+    private int currentImeInsetPx = 0;
 
     public TabletAdaptiveDeckView(
             Context context,
@@ -81,20 +94,40 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
             DeckSessionBridge bridge,
             SessionHistory history,
             boolean initialShowHScroll,
+            PanelOpacityPreset initialOpacity,
             HostActions actions
     ) {
         super(context);
         this.dispatcher = dispatcher;
+        this.actions = actions;
+        this.marginPx = DeckTheme.dp(context, 8f);
+        this.opacityPreset = initialOpacity != null ? initialOpacity : PanelOpacityPreset.TRANSLUCENT;
 
         int gap = DeckTheme.dp(context, 6f);
         int pad = DeckTheme.dp(context, 8f);
 
         // Minimal corner pill (visible when auto-hidden by external keyboard/mouse or collapsed by user)
-        miniPill = new LinearLayout(context);
+        miniPill = new FloatingDragHelper.DraggableLinearLayout(
+                context,
+                marginPx,
+                () -> currentImeInsetPx,
+                (fx, fy) -> savePosition(DeckPreferences.SLOT_TABLET_PILL, fx, fy)
+        );
         miniPill.setOrientation(LinearLayout.HORIZONTAL);
         miniPill.setGravity(Gravity.CENTER_VERTICAL);
-        miniPill.setBackground(DeckTheme.roundedRect(context, DeckTheme.PILL_BG, DeckTheme.BORDER, 16f, 1f));
-        miniPill.setPadding(DeckTheme.dp(context, 10f), DeckTheme.dp(context, 4f), DeckTheme.dp(context, 6f), DeckTheme.dp(context, 4f));
+        miniPill.setBackground(DeckTheme.roundedRect(
+                context,
+                DeckTheme.SURFACE_1,
+                DeckTheme.BORDER,
+                opacityPreset.panelBgAlpha,
+                opacityPreset.strokeAlpha,
+                16f,
+                1f
+        ));
+        miniPill.setAlpha(opacityPreset.contentAlpha);
+        miniPill.setPadding(DeckTheme.dp(context, 6f), DeckTheme.dp(context, 4f), DeckTheme.dp(context, 6f), DeckTheme.dp(context, 4f));
+
+        miniPill.addView(FloatingDragHelper.createDragGrip(context), ChipViews.wrapParams(DeckTheme.dp(context, 4f)));
 
         miniBadge = new TextView(context);
         miniBadge.setTextColor(DeckTheme.TEXT_MUTED);
@@ -111,17 +144,32 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
             if (actions != null) actions.onOpenMoreMenu();
         }), ChipViews.wrapParams(0));
 
-        LayoutParams miniLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-        miniLp.bottomMargin = DeckTheme.dp(context, 10f);
-        miniLp.setMarginEnd(DeckTheme.dp(context, 12f));
+        LayoutParams miniLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         addView(miniPill, miniLp);
+        miniPill.applySavedOrDefault(getSavedPosition(DeckPreferences.SLOT_TABLET_PILL), 1f, 1f);
 
-        // Collapsible floating edge toolbar centered at bottom
-        edgeBar = new LinearLayout(context);
+        // Collapsible floating edge toolbar (free X/Y drag)
+        edgeBar = new FloatingDragHelper.DraggableLinearLayout(
+                context,
+                marginPx,
+                () -> currentImeInsetPx,
+                (fx, fy) -> savePosition(DeckPreferences.SLOT_TABLET_BAR, fx, fy)
+        );
         edgeBar.setOrientation(LinearLayout.HORIZONTAL);
         edgeBar.setGravity(Gravity.CENTER_VERTICAL);
-        edgeBar.setBackground(DeckTheme.roundedRect(context, DeckTheme.OVERLAY_BG, DeckTheme.BORDER, 14f, 1f));
+        edgeBar.setBackground(DeckTheme.roundedRect(
+                context,
+                DeckTheme.SURFACE_0,
+                DeckTheme.BORDER,
+                opacityPreset.panelBgAlpha,
+                opacityPreset.strokeAlpha,
+                14f,
+                1f
+        ));
+        edgeBar.setAlpha(opacityPreset.contentAlpha);
         edgeBar.setPadding(pad, DeckTheme.dp(context, 6f), pad, DeckTheme.dp(context, 6f));
+
+        edgeBar.addView(FloatingDragHelper.createDragGrip(context), ChipViews.wrapParams(DeckTheme.dp(context, 4f)));
 
         metricsChip = new TextView(context);
         metricsChip.setTextColor(DeckTheme.TEXT_MUTED);
@@ -169,6 +217,11 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
         ChipViews.styleChip(releaseChip, true, ChipViews.Tone.DANGER, 6f);
         edgeBar.addView(releaseChip, ChipViews.wrapParams(gap));
 
+        barOpacityChip = ChipViews.createChip(context, opacityPreset.shortLabel, true, () -> {
+            if (actions != null) actions.onCycleOpacity();
+        });
+        edgeBar.addView(barOpacityChip, ChipViews.wrapParams(gap));
+
         edgeBar.addView(ChipViews.createChip(context, "收起", true, () -> {
             userCollapsed = true;
             setDrawerOpen(false);
@@ -178,14 +231,23 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
             if (actions != null) actions.onOpenMoreMenu();
         }), ChipViews.wrapParams(0));
 
-        LayoutParams barLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        barLp.bottomMargin = DeckTheme.dp(context, 10f);
+        LayoutParams barLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         addView(edgeBar, barLp);
+        edgeBar.applySavedOrDefault(getSavedPosition(DeckPreferences.SLOT_TABLET_BAR), 0.5f, 1f);
 
-        // Floating drawer above edge toolbar
+        // Bounded floating drawer (draggable via header / grip)
         floatingDrawer = new LinearLayout(context);
         floatingDrawer.setOrientation(LinearLayout.VERTICAL);
-        floatingDrawer.setBackground(DeckTheme.roundedRect(context, DeckTheme.OVERLAY_BG, DeckTheme.BORDER, 14f, 1f));
+        floatingDrawer.setBackground(DeckTheme.roundedRect(
+                context,
+                DeckTheme.SURFACE_0,
+                DeckTheme.BORDER,
+                opacityPreset.panelBgAlpha,
+                opacityPreset.strokeAlpha,
+                14f,
+                1f
+        ));
+        floatingDrawer.setAlpha(opacityPreset.contentAlpha);
         floatingDrawer.setPadding(pad, pad, pad, pad);
         floatingDrawer.setVisibility(View.GONE);
 
@@ -194,6 +256,9 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
         header.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         hLp.bottomMargin = gap;
+
+        header.addView(FloatingDragHelper.createDragGrip(context), ChipViews.wrapParams(DeckTheme.dp(context, 4f)));
+
         PanelTab[] tabs = PanelTab.values();
         for (int i = 0; i < tabs.length; i++) {
             final PanelTab t = tabs[i];
@@ -201,7 +266,21 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
             drawerTabs[i] = tb;
             header.addView(tb, ChipViews.weightedParams(1f, gap));
         }
+
+        drawerOpacityChip = ChipViews.createChip(context, opacityPreset.shortLabel, true, () -> {
+            if (actions != null) actions.onCycleOpacity();
+        });
+        header.addView(drawerOpacityChip, ChipViews.wrapParams(gap));
+
         header.addView(ChipViews.createChip(context, "关闭", true, () -> setDrawerOpen(false)), ChipViews.wrapParams(0));
+
+        FloatingDragHelper.attachHandleDrag(
+                header,
+                floatingDrawer,
+                marginPx,
+                () -> currentImeInsetPx,
+                (fx, fy) -> savePosition(DeckPreferences.SLOT_TABLET_DRAWER, fx, fy)
+        );
         floatingDrawer.addView(header, hLp);
 
         drawerControlBar = new ControlBarView(context, dispatcher, true);
@@ -233,12 +312,14 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
         );
         inputPanel.setOnModeChanged(this::syncState);
 
-        LayoutParams drLp = new LayoutParams(DeckTheme.dp(context, 460f), DeckTheme.dp(context, 300f), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        drLp.bottomMargin = DeckTheme.dp(context, 58f);
+        DisplayMetrics dm = context.getResources().getDisplayMetrics();
+        int[] drawerSize = computeDrawerSize(dm.widthPixels, dm.heightPixels);
+        LayoutParams drLp = new LayoutParams(drawerSize[0], drawerSize[1], Gravity.TOP | Gravity.START);
         addView(floatingDrawer, drLp);
 
         showDrawerTab(PanelTab.INPUT);
         updateBarVisibility();
+        applyOpacity(this.opacityPreset);
     }
 
     public boolean isShowHorizontalScroll() {
@@ -258,8 +339,15 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
 
     private void updateBarVisibility() {
         boolean showMini = collapsedByPeripheral || userCollapsed;
+        boolean miniWasVisible = miniPill.getVisibility() == View.VISIBLE;
+        boolean edgeWasVisible = edgeBar.getVisibility() == View.VISIBLE;
         miniPill.setVisibility(showMini ? View.VISIBLE : View.GONE);
         edgeBar.setVisibility(showMini ? View.GONE : View.VISIBLE);
+        if (showMini && !miniWasVisible) {
+            miniPill.applySavedOrDefault(getSavedPosition(DeckPreferences.SLOT_TABLET_PILL), 1f, 1f);
+        } else if (!showMini && !edgeWasVisible) {
+            edgeBar.applySavedOrDefault(getSavedPosition(DeckPreferences.SLOT_TABLET_BAR), 0.5f, 1f);
+        }
     }
 
     private void toggleDrawerTab(PanelTab tab) {
@@ -283,7 +371,100 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
     public void setDrawerOpen(boolean open) {
         this.drawerOpen = open;
         floatingDrawer.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (open) {
+            float[] saved = getSavedPosition(DeckPreferences.SLOT_TABLET_DRAWER);
+            float fx = (saved != null && saved.length >= 2) ? saved[0] : 0.5f;
+            float fy = (saved != null && saved.length >= 2) ? saved[1] : 0.80f;
+            FloatingDragHelper.applyNormalizedPosition(floatingDrawer, marginPx, currentImeInsetPx, fx, fy);
+        }
         syncState();
+    }
+
+    public void applyOpacity(PanelOpacityPreset preset) {
+        PanelOpacityPreset safe = preset != null ? preset : PanelOpacityPreset.TRANSLUCENT;
+        this.opacityPreset = safe;
+        Context ctx = getContext();
+        miniPill.setBackground(DeckTheme.roundedRect(
+                ctx, DeckTheme.SURFACE_1, DeckTheme.BORDER, safe.panelBgAlpha, safe.strokeAlpha, 16f, 1f));
+        miniPill.setAlpha(safe.contentAlpha);
+        edgeBar.setBackground(DeckTheme.roundedRect(
+                ctx, DeckTheme.SURFACE_0, DeckTheme.BORDER, safe.panelBgAlpha, safe.strokeAlpha, 14f, 1f));
+        edgeBar.setAlpha(safe.contentAlpha);
+        floatingDrawer.setBackground(DeckTheme.roundedRect(
+                ctx, DeckTheme.SURFACE_0, DeckTheme.BORDER, safe.panelBgAlpha, safe.strokeAlpha, 14f, 1f));
+        floatingDrawer.setAlpha(safe.contentAlpha);
+        barOpacityChip.setText(safe.shortLabel);
+        drawerOpacityChip.setText(safe.shortLabel);
+        drawerControlBar.applyOpacity(safe);
+        trackpadPanel.applyOpacity(safe);
+        selectionPanel.applyOpacity(safe);
+        keyPanel.applyOpacity(safe);
+        inputPanel.applyOpacity(safe);
+        ChipViews.applyOpacityTree(this, safe);
+        applyTextShadow(metricsChip, safe);
+        applyTextShadow(miniBadge, safe);
+    }
+
+    public void applyBottomInset(int imeInsetPx) {
+        this.currentImeInsetPx = Math.max(0, imeInsetPx);
+        miniPill.reclamp();
+        edgeBar.reclamp();
+        FloatingDragHelper.reclamp(floatingDrawer, marginPx, currentImeInsetPx);
+    }
+
+    public void resetPositions() {
+        FloatingDragHelper.applyNormalizedPosition(miniPill, marginPx, currentImeInsetPx, 1f, 1f);
+        FloatingDragHelper.applyNormalizedPosition(edgeBar, marginPx, currentImeInsetPx, 0.5f, 1f);
+        FloatingDragHelper.applyNormalizedPosition(floatingDrawer, marginPx, currentImeInsetPx, 0.5f, 0.80f);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int[] drawerSize = computeDrawerSize(w, h);
+        LayoutParams drLp = (LayoutParams) floatingDrawer.getLayoutParams();
+        boolean drawerSizeChanged = drLp != null && (drLp.width != drawerSize[0] || drLp.height != drawerSize[1]);
+        if (drawerSizeChanged) {
+            drLp.width = drawerSize[0];
+            drLp.height = drawerSize[1];
+            floatingDrawer.setLayoutParams(drLp);
+            floatingDrawer.post(() -> FloatingDragHelper.reclamp(floatingDrawer, marginPx, currentImeInsetPx));
+        } else {
+            FloatingDragHelper.reclamp(floatingDrawer, marginPx, currentImeInsetPx);
+        }
+        miniPill.reclamp();
+        edgeBar.reclamp();
+    }
+
+    private int[] computeDrawerSize(int viewportW, int viewportH) {
+        Context ctx = getContext();
+        int maxW = Math.max(1, viewportW - DeckTheme.dp(ctx, 20f));
+        int width = Math.min(DeckTheme.dp(ctx, 460f), maxW);
+
+        int maxH = Math.max(1, viewportH - DeckTheme.dp(ctx, 80f));
+        int height = Math.min(DeckTheme.dp(ctx, 300f), maxH);
+        return new int[] { width, height };
+    }
+
+    private float[] getSavedPosition(String slotKey) {
+        return actions != null ? actions.getSavedPosition(slotKey) : null;
+    }
+
+    private void savePosition(String slotKey, float fracX, float fracY) {
+        if (actions != null) {
+            actions.onSavePosition(slotKey, fracX, fracY);
+        }
+    }
+
+    private static void applyTextShadow(TextView tv, PanelOpacityPreset preset) {
+        if (preset == PanelOpacityPreset.TRANSPARENT) {
+            tv.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+        } else {
+            tv.setShadowLayer(0f, 0f, 0f, 0);
+        }
     }
 
     public void updateHeader(DeckSessionState state, FormFactorClassifier.MouseMode mouseMode, float zoomScale) {

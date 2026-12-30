@@ -13,6 +13,7 @@ import android.widget.TextView;
 import com.limelight.deck.bridge.DeckSessionBridge;
 import com.limelight.deck.bridge.DeckSessionState;
 import com.limelight.deck.core.FormFactorClassifier;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.core.SessionHistory;
 import com.limelight.deck.core.TouchpadMath;
 import com.limelight.deck.input.DeckInputDispatcher;
@@ -79,6 +80,7 @@ public final class PhonePortraitDeckView extends FrameLayout {
     private double splitRatio = TouchpadMath.DEFAULT_SPLIT_RATIO;
     private float dragStartY = 0f;
     private double dragStartRatio = TouchpadMath.DEFAULT_SPLIT_RATIO;
+    private PanelOpacityPreset opacityPreset;
 
     public PhonePortraitDeckView(
             Context context,
@@ -87,12 +89,14 @@ public final class PhonePortraitDeckView extends FrameLayout {
             SessionHistory history,
             double initialSplitRatio,
             boolean initialShowHScroll,
+            PanelOpacityPreset initialOpacity,
             HostActions actions
     ) {
         super(context);
         this.dispatcher = dispatcher;
         this.bridge = bridge;
         this.splitRatio = TouchpadMath.clampSplitRatio(initialSplitRatio);
+        this.opacityPreset = initialOpacity != null ? initialOpacity : PanelOpacityPreset.TRANSLUCENT;
         this.actions = actions;
 
         int pad = DeckTheme.dp(context, 8f);
@@ -211,6 +215,18 @@ public final class PhonePortraitDeckView extends FrameLayout {
         inputPanel.setOnModeChanged(this::syncState);
 
         setActiveTab(Tab.TRACKPAD);
+        applyOpacity(this.opacityPreset);
+    }
+
+    public void applyOpacity(PanelOpacityPreset preset) {
+        PanelOpacityPreset safe = preset != null ? preset : PanelOpacityPreset.TRANSLUCENT;
+        this.opacityPreset = safe;
+        controlBar.applyOpacity(safe);
+        trackpadPanel.applyOpacity(safe);
+        selectionPanel.applyOpacity(safe);
+        keyPanel.applyOpacity(safe);
+        inputPanel.applyOpacity(safe);
+        ChipViews.applyOpacityTree(this, safe);
     }
 
     public int getTopBarHeightPx() {
