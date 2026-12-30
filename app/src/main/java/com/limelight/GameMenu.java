@@ -317,7 +317,11 @@ public class GameMenu implements Game.GameMenuCallbacks {
         options.add(new MenuOption(getString(R.string.game_menu_toggle_keyboard), true,
                 game::toggleKeyboard));
 
-        options.add(new MenuOption(getString(R.string.game_menu_toggle_remote_deck), true,
+        options.add(new MenuOption(
+                getString(game.isRemoteDeckActive()
+                        ? R.string.game_menu_exit_remote_deck
+                        : R.string.game_menu_enter_remote_deck),
+                true,
                 game::toggleRemoteDeck));
 
         options.add(new MenuOption(getString(game.isZoomModeEnabled() ? R.string.game_menu_disable_zoom_mode : R.string.game_menu_enable_zoom_mode), true,

@@ -716,4 +716,6 @@
     <string name="title_checkbox_full_screen">启用全屏</string>
     <string name="summary_checkbox_full_screen">使用沉浸模式隐藏系统状态栏</string>
     <string name="game_menu_toggle_remote_deck">切换 Remote Deck 专业远控工作台</string>
+    <string name="game_menu_enter_remote_deck">切回快捷操作面板（Remote Deck）</string>
+    <string name="game_menu_exit_remote_deck">切换回经典界面（隐藏 Remote Deck）</string>
 </resources>
