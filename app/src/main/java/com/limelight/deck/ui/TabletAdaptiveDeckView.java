@@ -51,6 +51,7 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
         }
     }
 
+    private final DeckInputDispatcher dispatcher;
     private final LinearLayout miniPill;
     private final TextView miniBadge;
     private final LinearLayout edgeBar;
@@ -83,6 +84,7 @@ public final class TabletAdaptiveDeckView extends FrameLayout {
             HostActions actions
     ) {
         super(context);
+        this.dispatcher = dispatcher;
 
         int gap = DeckTheme.dp(context, 6f);
         int pad = DeckTheme.dp(context, 8f);
