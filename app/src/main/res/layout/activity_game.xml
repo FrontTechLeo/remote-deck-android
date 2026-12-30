@@ -5,23 +5,32 @@
     android:layout_height="match_parent"
     tools:context=".Game" >
 
-    <View
-        android:id="@+id/backgroundTouchView"
+    <FrameLayout
+        android:id="@+id/streamViewportHost"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center" />
-    
-    <com.limelight.ui.StreamContainer
-        android:id="@+id/streamContainer"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_gravity="center"
-        android:defaultFocusHighlightEnabled="false"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:focusedByDefault="true">
-    <requestFocus />
-    </com.limelight.ui.StreamContainer>
+        android:clipChildren="true"
+        android:clipToPadding="true">
+
+        <View
+            android:id="@+id/backgroundTouchView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+
+        <com.limelight.ui.StreamContainer
+            android:id="@+id/streamContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            android:defaultFocusHighlightEnabled="false"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:focusedByDefault="true">
+        <requestFocus />
+        </com.limelight.ui.StreamContainer>
+
+    </FrameLayout>
 
 <!--    <com.limelight.ui.ApertureViewGroup-->
 <!--        android:layout_width="match_parent"-->
@@ -115,5 +124,12 @@
         android:contentDescription="@string/toggle_pan_zoom_mode"
         android:visibility="gone"
         android:elevation="9999dp" />
+
+    <FrameLayout
+        android:id="@+id/remoteDeckContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:elevation="10000dp" />
 
 </merge>

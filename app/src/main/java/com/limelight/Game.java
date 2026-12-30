@@ -28,6 +28,7 @@ import com.limelight.binding.video.CrashListener;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.binding.video.PerfOverlayListener;
+import com.limelight.deck.ui.DeckWorkspaceController;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.NvConnectionListener;
 import com.limelight.nvstream.StreamConfiguration;
@@ -175,6 +176,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private KeyBoardController keyBoardController;
 
     private KeyBoardLayoutController keyBoardLayoutController;
+    private DeckWorkspaceController deckWorkspaceController;
 
     private PreferenceConfiguration prefConfig;
     private SharedPreferences tombstonePrefs;
@@ -887,6 +889,25 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         overlayToggleButton = findViewById(R.id.overlayToggleZoomButton);
         setupOverlayToggleButton();
 
+        if (!onExternelDisplay && !Objects.equals(appUUID, NvApp.REMOTE_INPUT_UUID)) {
+            FrameLayout viewportHost = findViewById(R.id.streamViewportHost);
+            FrameLayout remoteDeckContainer = findViewById(R.id.remoteDeckContainer);
+            if (viewportHost != null && remoteDeckContainer != null) {
+                deckWorkspaceController = new DeckWorkspaceController(
+                        this,
+                        viewportHost,
+                        streamContainer,
+                        remoteDeckContainer,
+                        pcName != null ? pcName : (host != null ? host : "PC"),
+                        displayWidth > 0 ? displayWidth : prefConfig.width,
+                        displayHeight > 0 ? displayHeight : prefConfig.height,
+                        prefConfig.fps > 0 ? (int) Math.round(prefConfig.fps) : 60,
+                        vDisplay,
+                        cursorVisible
+                );
+            }
+        }
+
         //fixed size + pacing without back-pressure on MTK
         try {
             View root = findViewById(android.R.id.content);
@@ -1202,6 +1223,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         if(keyBoardLayoutController != null){
             keyBoardLayoutController.refreshLayout();
+        }
+
+        if (deckWorkspaceController != null) {
+            deckWorkspaceController.onConfigurationChanged(newConfig);
         }
 
         // Hide on-screen overlays in PiP mode
@@ -1738,12 +1763,26 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
 
         // Destroy the capture provider
+        if (deckWorkspaceController != null) {
+            deckWorkspaceController.onDestroy();
+        }
         inputCaptureProvider.destroy();
         streamContainer.onDestroy();
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (deckWorkspaceController != null) {
+            deckWorkspaceController.onResume();
+        }
+    }
+
+    @Override
     protected void onPause() {
+        if (deckWorkspaceController != null) {
+            deckWorkspaceController.onPause();
+        }
         if (isFinishing()) {
             // Stop any further input device notifications before we lose focus (and pointer capture)
             if (controllerHandler != null) {
@@ -1760,6 +1799,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     protected void onStop() {
         super.onStop();
+
+        if (deckWorkspaceController != null) {
+            deckWorkspaceController.onStop();
+        }
 
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
@@ -2774,6 +2817,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             return false;
         }
 
+        if (deckWorkspaceController != null && deckWorkspaceController.handleViewportTouch(event)) {
+            return true;
+        }
+
         int deviceId = event.getDeviceId();
         if (prefConfig.ignoreSynthEvents && deviceId <= 0) {
             return false;
@@ -3576,6 +3623,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 controllerHandler.stop();
                 timerHandler.removeCallbacksAndMessages(null);
 
+                if (deckWorkspaceController != null) {
+                    deckWorkspaceController.onConnectionTerminated();
+                }
+
                 // Ungrab input
                 setInputGrabState(false);
 
@@ -3710,6 +3761,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
                 // Ensure overlay toggle button visibility is properly set
                 setupOverlayToggleButton();
+
+                if (deckWorkspaceController != null) {
+                    deckWorkspaceController.onConnectionStarted();
+                }
 
                 hideSystemUi(1000);
 
@@ -3951,6 +4006,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     performanceOverlayLite.setText(text);
                 }else{
                     performanceOverlayBig.setText(text);
+                }
+                if (deckWorkspaceController != null && decoderRenderer != null) {
+                    deckWorkspaceController.onPerfUpdate(text, decoderRenderer.getAverageDecoderLatency());
                 }
             }
         });
@@ -4224,6 +4282,29 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     //切换触控灵敏度开关
     public void switchTouchSensitivity(){
         prefConfig.enableTouchSensitivity = !prefConfig.enableTouchSensitivity;
+    }
+
+    public NvHTTP getDeckHttpConn() {
+        return httpConn;
+    }
+
+    public void applyDeckCursorMode(boolean localCursor) {
+        if (!grabbedInput) {
+            inputCaptureProvider.enableCapture();
+            grabbedInput = true;
+        }
+        cursorVisible = localCursor;
+        if (cursorVisible) {
+            inputCaptureProvider.showCursor();
+        } else {
+            inputCaptureProvider.hideCursor();
+        }
+    }
+
+    public void toggleRemoteDeck() {
+        if (deckWorkspaceController != null) {
+            deckWorkspaceController.toggleDeckActive();
+        }
     }
 
     public void disconnect() {
