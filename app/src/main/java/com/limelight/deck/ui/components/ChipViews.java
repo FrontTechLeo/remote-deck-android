@@ -287,7 +287,11 @@ public final class ChipViews {
         tv.setBackground(DeckTheme.roundedRect(tv.getContext(), bg, stroke, fillAlpha, strokeAlpha, radiusDp, 1f));
         tv.setTextColor(fg);
         tv.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
-        applyTextShadow(tv, preset);
+        if (active && tone == Tone.WARNING) {
+            tv.setShadowLayer(0f, 0f, 0f, 0);
+        } else {
+            applyTextShadow(tv, preset);
+        }
     }
 
     private static void renderModifierChip(

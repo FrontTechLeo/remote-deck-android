@@ -328,7 +328,7 @@ public final class FloatingDragHelper {
     }
 
     private static void savePosition(View targetView, int marginPx, int bottomInsetPx, PositionListener onSaved) {
-        if (onSaved == null || !isReadyForBounds(targetView)) {
+        if (onSaved == null || bottomInsetPx > 0 || !isReadyForBounds(targetView)) {
             return;
         }
         View parent = (View) targetView.getParent();

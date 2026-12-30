@@ -22,6 +22,7 @@ public final class SelectionPanelView extends ScrollView {
     private final DeckInputDispatcher dispatcher;
     private final boolean compact;
     private final TextView shiftLockBtn;
+    private final TextView nudgeLabel;
     private PanelOpacityPreset opacityPreset = PanelOpacityPreset.TRANSLUCENT;
 
     public SelectionPanelView(Context context, DeckInputDispatcher dispatcher, DeckSessionBridge bridge, boolean compact) {
@@ -132,7 +133,7 @@ public final class SelectionPanelView extends ScrollView {
         LinearLayout nudgeRow = new LinearLayout(context);
         nudgeRow.setOrientation(LinearLayout.HORIZONTAL);
         nudgeRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView nudgeLabel = new TextView(context);
+        nudgeLabel = new TextView(context);
         nudgeLabel.setText("微移");
         nudgeLabel.setTextSize(11f);
         nudgeLabel.setTextColor(DeckTheme.TEXT_MUTED);
@@ -154,6 +155,11 @@ public final class SelectionPanelView extends ScrollView {
             return;
         }
         this.opacityPreset = preset;
+        if (preset == PanelOpacityPreset.TRANSPARENT) {
+            nudgeLabel.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+        } else {
+            nudgeLabel.setShadowLayer(0f, 0f, 0f, 0);
+        }
         ChipViews.applyOpacityTree(this, preset);
         syncState();
     }

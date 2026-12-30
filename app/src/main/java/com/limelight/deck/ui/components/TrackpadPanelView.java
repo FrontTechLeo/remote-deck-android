@@ -38,6 +38,7 @@ public final class TrackpadPanelView extends LinearLayout {
     private final TextView vStrip;
     private final TextView hStrip;
     private final LinearLayout speedPickerRow;
+    private final TextView speedPickerLabel;
     private final TextView speedChip;
     private final TextView hScrollChip;
     private final TextView naturalChip;
@@ -139,11 +140,11 @@ public final class TrackpadPanelView extends LinearLayout {
                 opacityPreset.inputBgAlpha, opacityPreset.strokeAlpha, 8f, 1f));
         int sp = DeckTheme.dp(context, 5f);
         speedPickerRow.setPadding(sp, sp, sp, sp);
-        TextView label = new TextView(context);
-        label.setText("灵敏度");
-        label.setTextColor(DeckTheme.TEXT_MUTED);
-        label.setTextSize(11f);
-        speedPickerRow.addView(label, ChipViews.wrapParams(gap));
+        speedPickerLabel = new TextView(context);
+        speedPickerLabel.setText("灵敏度");
+        speedPickerLabel.setTextColor(DeckTheme.TEXT_MUTED);
+        speedPickerLabel.setTextSize(11f);
+        speedPickerRow.addView(speedPickerLabel, ChipViews.wrapParams(gap));
 
         for (SensitivityPreset preset : SensitivityPreset.values()) {
             TextView pChip = ChipViews.createChip(context, preset.label, true, () -> {
@@ -230,10 +231,12 @@ public final class TrackpadPanelView extends LinearLayout {
             padHint.setShadowLayer(3f, 0f, 1f, 0xCC000000);
             vStrip.setShadowLayer(3f, 0f, 1f, 0xCC000000);
             hStrip.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+            speedPickerLabel.setShadowLayer(3f, 0f, 1f, 0xCC000000);
         } else {
             padHint.setShadowLayer(0f, 0f, 0f, 0);
             vStrip.setShadowLayer(0f, 0f, 0f, 0);
             hStrip.setShadowLayer(0f, 0f, 0f, 0);
+            speedPickerLabel.setShadowLayer(0f, 0f, 0f, 0);
         }
         ChipViews.applyOpacityTree(this, preset);
     }

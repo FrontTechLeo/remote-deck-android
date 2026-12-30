@@ -72,6 +72,17 @@ public final class DeckWorkspaceController {
     private String lastPerfSummary = "";
 
     private final ViewTreeObserver.OnGlobalLayoutListener imeListener = this::detectImeInset;
+    private final View.OnLayoutChangeListener hostLayoutChangeListener =
+            (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (destroyed) {
+                    return;
+                }
+                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                    if (restorePill != null && restorePill.getVisibility() == View.VISIBLE) {
+                        restorePill.reclamp();
+                    }
+                }
+            };
     private final Runnable metricsTicker = new Runnable() {
         @Override
         public void run() {
@@ -151,6 +162,7 @@ public final class DeckWorkspaceController {
         rebuildForCurrentConfiguration();
         if (deckRoot.getParent() instanceof FrameLayout) {
             hostParent = (FrameLayout) deckRoot.getParent();
+            hostParent.addOnLayoutChangeListener(hostLayoutChangeListener);
             restorePill = new DeckRestorePill(
                     game,
                     DeckTheme.dp(game, 10f),
@@ -268,14 +280,7 @@ public final class DeckWorkspaceController {
     public void onConfigurationChanged(Configuration newConfig) {
         dispatcher.releaseAll();
         if (deckActive) {
-            deckRoot.post(() -> {
-                rebuildForCurrentConfiguration();
-                if (restorePill != null) {
-                    restorePill.reclamp();
-                }
-            });
-        } else if (restorePill != null) {
-            restorePill.post(restorePill::reclamp);
+            deckRoot.post(this::rebuildForCurrentConfiguration);
         }
     }
 
@@ -300,9 +305,12 @@ public final class DeckWorkspaceController {
         if (deckRoot.getViewTreeObserver().isAlive()) {
             deckRoot.getViewTreeObserver().removeOnGlobalLayoutListener(imeListener);
         }
-        if (hostParent != null && restorePill != null) {
-            hostParent.removeView(restorePill);
-            restorePill = null;
+        if (hostParent != null) {
+            hostParent.removeOnLayoutChangeListener(hostLayoutChangeListener);
+            if (restorePill != null) {
+                hostParent.removeView(restorePill);
+                restorePill = null;
+            }
         }
     }
 
