@@ -3,7 +3,9 @@ package com.limelight.deck.bridge;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.limelight.deck.core.FloatingBoundsMath;
 import com.limelight.deck.core.FormFactorClassifier;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.core.SensitivityPreset;
 import com.limelight.deck.core.TouchpadMath;
 
@@ -12,6 +14,13 @@ import com.limelight.deck.core.TouchpadMath;
  * preferred resolution/FPS memory for Apollo virtual display sessions.
  */
 public final class DeckPreferences {
+    public static final String SLOT_RESTORE_PILL = "restore_pill";
+    public static final String SLOT_LANDSCAPE_CAPSULE = "landscape_capsule";
+    public static final String SLOT_LANDSCAPE_DRAWER = "landscape_drawer";
+    public static final String SLOT_TABLET_PILL = "tablet_pill";
+    public static final String SLOT_TABLET_BAR = "tablet_bar";
+    public static final String SLOT_TABLET_DRAWER = "tablet_drawer";
+
     private static final String PREF_NAME = "remote_deck_prefs";
 
     private static final String KEY_DECK_ENABLED = "deck_enabled";
@@ -22,6 +31,17 @@ public final class DeckPreferences {
     private static final String KEY_USER_MOUSE_MODE = "user_mouse_mode";
     private static final String KEY_RES_PREFIX = "pref_res_";
     private static final String KEY_FPS_PREFIX = "pref_fps_";
+    private static final String KEY_PANEL_OPACITY = "panel_opacity";
+    private static final String KEY_POS_X_PREFIX = "float_pos_x_";
+    private static final String KEY_POS_Y_PREFIX = "float_pos_y_";
+    private static final String[] ALL_FLOAT_SLOTS = new String[] {
+            SLOT_RESTORE_PILL,
+            SLOT_LANDSCAPE_CAPSULE,
+            SLOT_LANDSCAPE_DRAWER,
+            SLOT_TABLET_PILL,
+            SLOT_TABLET_BAR,
+            SLOT_TABLET_DRAWER
+    };
 
     private final SharedPreferences prefs;
 
@@ -110,5 +130,49 @@ public final class DeckPreferences {
             return "";
         }
         return fps > 0 ? res + "@" + fps : res;
+    }
+
+    public PanelOpacityPreset getPanelOpacity() {
+        return PanelOpacityPreset.fromName(prefs.getString(KEY_PANEL_OPACITY, PanelOpacityPreset.TRANSLUCENT.name()));
+    }
+
+    public void setPanelOpacity(PanelOpacityPreset preset) {
+        if (preset != null) {
+            prefs.edit().putString(KEY_PANEL_OPACITY, preset.name()).apply();
+        }
+    }
+
+    public float[] getFloatingPosition(String slotKey) {
+        if (slotKey == null || slotKey.isEmpty()) {
+            return null;
+        }
+        String kx = KEY_POS_X_PREFIX + slotKey;
+        String ky = KEY_POS_Y_PREFIX + slotKey;
+        if (!prefs.contains(kx) || !prefs.contains(ky)) {
+            return null;
+        }
+        return new float[] {
+                FloatingBoundsMath.clamp(prefs.getFloat(kx, 0f), 0f, 1f),
+                FloatingBoundsMath.clamp(prefs.getFloat(ky, 0f), 0f, 1f)
+        };
+    }
+
+    public void setFloatingPosition(String slotKey, float fracX, float fracY) {
+        if (slotKey == null || slotKey.isEmpty()) {
+            return;
+        }
+        prefs.edit()
+                .putFloat(KEY_POS_X_PREFIX + slotKey, FloatingBoundsMath.clamp(fracX, 0f, 1f))
+                .putFloat(KEY_POS_Y_PREFIX + slotKey, FloatingBoundsMath.clamp(fracY, 0f, 1f))
+                .apply();
+    }
+
+    public void resetFloatingPositions() {
+        SharedPreferences.Editor editor = prefs.edit();
+        for (String slot : ALL_FLOAT_SLOTS) {
+            editor.remove(KEY_POS_X_PREFIX + slot);
+            editor.remove(KEY_POS_Y_PREFIX + slot);
+        }
+        editor.apply();
     }
 }
