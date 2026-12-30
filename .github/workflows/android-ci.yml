@@ -109,6 +109,54 @@ jobs:
             echo "Warning: /dev/kvm is not available on this runner."
           fi
 
+      - name: Write emulator smoke test script
+        shell: bash
+        run: |
+          cat <<'EOF' > smoke-test.sh
+          #!/usr/bin/env bash
+          set -euo pipefail
+          PKG="com.limelight.noirdebug"
+          ACTIVITY="com.limelight.PcView"
+
+          APK="$(find apks -name '*x86_64*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "Error: x86_64 APK not found in apks/"
+            ls -la apks/
+            exit 1
+          fi
+          echo "Installing $APK ..."
+          adb logcat -c
+          adb install -r "$APK"
+
+          echo "Verifying package installation..."
+          adb shell pm list packages | grep -F "package:${PKG}"
+
+          echo "Launching ${PKG}/${ACTIVITY}..."
+          adb shell am start -W -n "${PKG}/${ACTIVITY}"
+          sleep 8
+
+          echo "Capturing logcat and screenshot..."
+          adb logcat -d -v time > emulator-logcat.txt || true
+          adb exec-out screencap -p > emulator-launch.png || true
+
+          echo "Checking process liveness..."
+          PID="$(adb shell pidof "${PKG}" | tr -d '\r' || true)"
+          if [ -z "$PID" ]; then
+            echo "Error: ${PKG} is not running after launch!"
+            tail -n 120 emulator-logcat.txt || true
+            exit 1
+          fi
+          echo "${PKG} is running with PID=${PID}"
+
+          if grep -qE "FATAL EXCEPTION|UnsatisfiedLinkError" emulator-logcat.txt; then
+            echo "Error: Fatal crash or native library load error detected in logcat!"
+            grep -n -C 15 -E "FATAL EXCEPTION|UnsatisfiedLinkError" emulator-logcat.txt || true
+            exit 1
+          fi
+          echo "Smoke test passed!"
+          EOF
+          chmod +x smoke-test.sh
+
       - name: Boot emulator, install APK, and verify cold launch
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -119,47 +167,7 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            set -euo pipefail
-            PKG="com.limelight.noirdebug"
-            ACTIVITY="com.limelight.PcView"
-
-            APK="$(find apks -name '*x86_64*.apk' | head -n 1)"
-            if [ -z "$APK" ]; then
-              echo "Error: x86_64 APK not found in apks/"
-              ls -la apks/
-              exit 1
-            fi
-            echo "Installing $APK ..."
-            adb logcat -c
-            adb install -r "$APK"
-
-            echo "Verifying package installation..."
-            adb shell pm list packages | grep -F "package:${PKG}"
-
-            echo "Launching ${PKG}/${ACTIVITY}..."
-            adb shell am start -W -n "${PKG}/${ACTIVITY}"
-            sleep 8
-
-            echo "Capturing logcat and screenshot..."
-            adb logcat -d -v time > emulator-logcat.txt || true
-            adb exec-out screencap -p > emulator-launch.png || true
-
-            echo "Checking process liveness..."
-            PID="$(adb shell pidof "${PKG}" | tr -d '\r' || true)"
-            if [ -z "$PID" ]; then
-              echo "Error: ${PKG} is not running after launch!"
-              tail -n 120 emulator-logcat.txt || true
-              exit 1
-            fi
-            echo "${PKG} is running with PID=${PID}"
-
-            if grep -qE "FATAL EXCEPTION|UnsatisfiedLinkError" emulator-logcat.txt; then
-              echo "Error: Fatal crash or native library load error detected in logcat!"
-              grep -n -C 15 -E "FATAL EXCEPTION|UnsatisfiedLinkError" emulator-logcat.txt || true
-              exit 1
-            fi
-            echo "Smoke test passed!"
+          script: bash ./smoke-test.sh
 
       - name: Upload emulator screenshot and logcat
         if: always()
