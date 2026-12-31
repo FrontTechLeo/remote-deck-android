@@ -29,6 +29,34 @@ public class KeyMapTest {
     }
 
     @Test
+    public void mapsAllLettersAndDigitsToWindowsVkCodes() {
+        for (char c = 'A'; c <= 'Z'; c++) {
+            int expected = 0x41 + (c - 'A');
+            assertEquals(expected, KeyMap.letterToVk(c));
+            assertEquals(expected, KeyMap.letterToVk(Character.toLowerCase(c)));
+        }
+        assertEquals(0, KeyMap.letterToVk('1'));
+        assertEquals(KeyMap.VK_Q, KeyMap.letterToVk('Q'));
+        assertEquals(KeyMap.VK_M, KeyMap.letterToVk('m'));
+        for (char d = '0'; d <= '9'; d++) {
+            assertEquals(0x30 + (d - '0'), KeyMap.digitToVk(d));
+        }
+        assertEquals(0, KeyMap.digitToVk('A'));
+        assertEquals(0x14, KeyMap.VK_CAPITAL);
+        assertEquals(0xBA, KeyMap.VK_OEM_1);
+        assertEquals(0xBB, KeyMap.VK_OEM_PLUS);
+        assertEquals(0xBC, KeyMap.VK_OEM_COMMA);
+        assertEquals(0xBD, KeyMap.VK_OEM_MINUS);
+        assertEquals(0xBE, KeyMap.VK_OEM_PERIOD);
+        assertEquals(0xBF, KeyMap.VK_OEM_2);
+        assertEquals(0xC0, KeyMap.VK_OEM_3);
+        assertEquals(0xDB, KeyMap.VK_OEM_4);
+        assertEquals(0xDC, KeyMap.VK_OEM_5);
+        assertEquals(0xDD, KeyMap.VK_OEM_6);
+        assertEquals(0xDE, KeyMap.VK_OEM_7);
+    }
+
+    @Test
     public void splitUtf8ChunksPreservesSurrogatePairs() {
         String text = "你好😀世界🚀测试";
         List<String> chunks = KeyMap.splitUtf8Chunks(text, 3);

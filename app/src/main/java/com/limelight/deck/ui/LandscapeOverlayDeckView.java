@@ -22,6 +22,7 @@ import com.limelight.deck.ui.components.KeyPanelView;
 import com.limelight.deck.ui.components.SelectionPanelView;
 import com.limelight.deck.ui.components.TextInputPanelView;
 import com.limelight.deck.ui.components.TrackpadPanelView;
+import com.limelight.deck.ui.components.VirtualKeyboardPanelView;
 
 /**
  * Phone landscape layout: fullscreen stream with a draggable collapsible edge capsule
@@ -41,6 +42,7 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
 
     private enum DrawerTab {
         TRACKPAD("触控"),
+        KEYBOARD("键盘"),
         SELECT("选择"),
         KEYS("按键"),
         INPUT("输入");
@@ -61,6 +63,7 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
     private final TextView opacityChip;
     private final ControlBarView controlBar;
     private final TrackpadPanelView trackpadPanel;
+    private final VirtualKeyboardPanelView keyboardPanel;
     private final SelectionPanelView selectionPanel;
     private final KeyPanelView keyPanel;
     private final TextInputPanelView inputPanel;
@@ -178,20 +181,22 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         hLp.bottomMargin = gap;
 
-        header.addView(FloatingDragHelper.createDragGrip(context), ChipViews.wrapParams(DeckTheme.dp(context, 4f)));
+        header.addView(FloatingDragHelper.createDragGrip(context), ChipViews.wrapParams(DeckTheme.dp(context, 3f)));
 
+        int headerGap = DeckTheme.dp(context, 4f);
         DrawerTab[] tabs = DrawerTab.values();
         for (int i = 0; i < tabs.length; i++) {
             final DrawerTab t = tabs[i];
             TextView tb = ChipViews.createChip(context, t.label, true, () -> setTab(t));
+            tb.setPadding(DeckTheme.dp(context, 4f), DeckTheme.dp(context, 5f), DeckTheme.dp(context, 4f), DeckTheme.dp(context, 5f));
             tabBtns[i] = tb;
-            header.addView(tb, ChipViews.weightedParams(1f, gap));
+            header.addView(tb, ChipViews.weightedParams(1f, headerGap));
         }
 
         opacityChip = ChipViews.createChip(context, opacityPreset.shortLabel, true, () -> {
             if (actions != null) actions.onCycleOpacity();
         });
-        header.addView(opacityChip, ChipViews.wrapParams(gap));
+        header.addView(opacityChip, ChipViews.wrapParams(headerGap));
 
         TextView closeBtn = ChipViews.createChip(context, "收起", true, () -> setDrawerOpen(false));
         header.addView(closeBtn, ChipViews.wrapParams(0));
@@ -215,11 +220,13 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         trackpadPanel.setOnPrefsChanged(() -> {
             if (actions != null) actions.onTrackpadPrefsChanged();
         });
+        keyboardPanel = new VirtualKeyboardPanelView(context, dispatcher, bridge, true);
         selectionPanel = new SelectionPanelView(context, dispatcher, bridge, true);
         keyPanel = new KeyPanelView(context, dispatcher, bridge, true);
         inputPanel = new TextInputPanelView(context, dispatcher, history, true);
 
         panelHost.addView(trackpadPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        panelHost.addView(keyboardPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         panelHost.addView(selectionPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         panelHost.addView(keyPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         panelHost.addView(inputPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -296,6 +303,7 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         opacityChip.setText(safe.shortLabel);
         controlBar.applyOpacity(safe);
         trackpadPanel.applyOpacity(safe);
+        keyboardPanel.applyOpacity(safe);
         selectionPanel.applyOpacity(safe);
         keyPanel.applyOpacity(safe);
         inputPanel.applyOpacity(safe);
@@ -381,9 +389,11 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
     private void setTab(DrawerTab tab) {
         this.activeTab = tab;
         trackpadPanel.setVisibility(tab == DrawerTab.TRACKPAD ? View.VISIBLE : View.GONE);
+        keyboardPanel.setVisibility(tab == DrawerTab.KEYBOARD ? View.VISIBLE : View.GONE);
         selectionPanel.setVisibility(tab == DrawerTab.SELECT ? View.VISIBLE : View.GONE);
         keyPanel.setVisibility(tab == DrawerTab.KEYS ? View.VISIBLE : View.GONE);
         inputPanel.setVisibility(tab == DrawerTab.INPUT ? View.VISIBLE : View.GONE);
+        controlBar.setVisibility(tab == DrawerTab.KEYBOARD ? View.GONE : View.VISIBLE);
         syncState();
     }
 
@@ -401,6 +411,7 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
     public void syncState() {
         controlBar.syncState(false, inputPanel.isPasteMode());
         trackpadPanel.syncState();
+        keyboardPanel.syncState();
         selectionPanel.syncState();
         DrawerTab[] tabs = DrawerTab.values();
         for (int i = 0; i < tabs.length; i++) {

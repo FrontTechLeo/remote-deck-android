@@ -27,6 +27,7 @@ public final class KeyMap {
     public static final int VK_BACK = 0x08;
     public static final int VK_TAB = 0x09;
     public static final int VK_RETURN = 0x0D;
+    public static final int VK_CAPITAL = 0x14;  // Caps Lock
     public static final int VK_ESCAPE = 0x1B;
     public static final int VK_SPACE = 0x20;
     public static final int VK_PRIOR = 0x21;  // Page Up
@@ -40,14 +41,38 @@ public final class KeyMap {
     public static final int VK_INSERT = 0x2D;
     public static final int VK_DELETE = 0x2E;
 
+    public static final int VK_0 = 0x30;
+    public static final int VK_1 = 0x31;
+    public static final int VK_2 = 0x32;
+    public static final int VK_3 = 0x33;
+    public static final int VK_4 = 0x34;
+    public static final int VK_5 = 0x35;
+    public static final int VK_6 = 0x36;
+    public static final int VK_7 = 0x37;
+    public static final int VK_8 = 0x38;
+    public static final int VK_9 = 0x39;
+
     public static final int VK_A = 0x41;
+    public static final int VK_B = 0x42;
     public static final int VK_C = 0x43;
     public static final int VK_D = 0x44;
+    public static final int VK_E = 0x45;
     public static final int VK_F = 0x46;
+    public static final int VK_G = 0x47;
+    public static final int VK_H = 0x48;
+    public static final int VK_I = 0x49;
+    public static final int VK_J = 0x4A;
+    public static final int VK_K = 0x4B;
     public static final int VK_L = 0x4C;
+    public static final int VK_M = 0x4D;
+    public static final int VK_N = 0x4E;
+    public static final int VK_O = 0x4F;
+    public static final int VK_P = 0x50;
+    public static final int VK_Q = 0x51;
     public static final int VK_R = 0x52;
     public static final int VK_S = 0x53;
     public static final int VK_T = 0x54;
+    public static final int VK_U = 0x55;
     public static final int VK_V = 0x56;
     public static final int VK_W = 0x57;
     public static final int VK_X = 0x58;
@@ -58,6 +83,18 @@ public final class KeyMap {
     public static final int VK_LSHIFT = 0xA0;
     public static final int VK_LCONTROL = 0xA2;
     public static final int VK_LMENU = 0xA4;
+
+    public static final int VK_OEM_1 = 0xBA;      // ;:
+    public static final int VK_OEM_PLUS = 0xBB;   // =+
+    public static final int VK_OEM_COMMA = 0xBC;  // ,<
+    public static final int VK_OEM_MINUS = 0xBD;  // -_
+    public static final int VK_OEM_PERIOD = 0xBE; // .>
+    public static final int VK_OEM_2 = 0xBF;      // /?
+    public static final int VK_OEM_3 = 0xC0;      // `~
+    public static final int VK_OEM_4 = 0xDB;      // [{
+    public static final int VK_OEM_5 = 0xDC;      // \|
+    public static final int VK_OEM_6 = 0xDD;      // ]}
+    public static final int VK_OEM_7 = 0xDE;      // '"
 
     public static final int VK_F1 = 0x70;
     public static final int VK_F2 = 0x71;
@@ -77,6 +114,27 @@ public final class KeyMap {
 
     public static short toProtocolKeyCode(int vkCode) {
         return (short) ((KEY_PREFIX << 8) | (vkCode & 0xFF));
+    }
+
+    /**
+     * Maps an ASCII letter ('A'–'Z' or 'a'–'z') to its Windows VK_* code, or 0 if unsupported.
+     */
+    public static int letterToVk(char ch) {
+        char upper = Character.toUpperCase(ch);
+        if (upper >= 'A' && upper <= 'Z') {
+            return VK_A + (upper - 'A');
+        }
+        return 0;
+    }
+
+    /**
+     * Maps an ASCII digit ('0'–'9') to its Windows VK_* code, or 0 if unsupported.
+     */
+    public static int digitToVk(char ch) {
+        if (ch >= '0' && ch <= '9') {
+            return VK_0 + (ch - '0');
+        }
+        return 0;
     }
 
     public static int modifierToVk(ModifierStateMachine.Modifier mod) {

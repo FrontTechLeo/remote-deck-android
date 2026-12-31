@@ -23,6 +23,7 @@ import com.limelight.deck.ui.components.KeyPanelView;
 import com.limelight.deck.ui.components.SelectionPanelView;
 import com.limelight.deck.ui.components.TextInputPanelView;
 import com.limelight.deck.ui.components.TrackpadPanelView;
+import com.limelight.deck.ui.components.VirtualKeyboardPanelView;
 
 /**
  * Phone portrait split workspace ("上屏下控"):
@@ -35,6 +36,7 @@ public final class PhonePortraitDeckView extends FrameLayout {
 
     public enum Tab {
         TRACKPAD("触控"),
+        KEYBOARD("键盘"),
         SELECT("选择"),
         KEYS("按键"),
         INPUT("输入");
@@ -69,6 +71,7 @@ public final class PhonePortraitDeckView extends FrameLayout {
     private final ControlBarView controlBar;
     private final FrameLayout panelContainer;
     private final TrackpadPanelView trackpadPanel;
+    private final VirtualKeyboardPanelView keyboardPanel;
     private final SelectionPanelView selectionPanel;
     private final KeyPanelView keyPanel;
     private final TextInputPanelView inputPanel;
@@ -176,11 +179,13 @@ public final class PhonePortraitDeckView extends FrameLayout {
         trackpadPanel.setOnPrefsChanged(() -> {
             if (actions != null) actions.onTrackpadPrefsChanged();
         });
+        keyboardPanel = new VirtualKeyboardPanelView(context, dispatcher, bridge, false);
         selectionPanel = new SelectionPanelView(context, dispatcher, bridge, false);
         keyPanel = new KeyPanelView(context, dispatcher, bridge, false);
         inputPanel = new TextInputPanelView(context, dispatcher, history, false);
 
         panelContainer.addView(trackpadPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        panelContainer.addView(keyboardPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         panelContainer.addView(selectionPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         panelContainer.addView(keyPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         panelContainer.addView(inputPanel, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -189,15 +194,16 @@ public final class PhonePortraitDeckView extends FrameLayout {
         pcLp.bottomMargin = gap;
         inner.addView(panelContainer, pcLp);
 
-        // Bottom 4-tab switcher
+        // Bottom 5-tab switcher
         tabBar = new LinearLayout(context);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        int tabGap = DeckTheme.dp(context, 4f);
         Tab[] tabs = Tab.values();
         for (int i = 0; i < tabs.length; i++) {
             final Tab t = tabs[i];
             TextView btn = ChipViews.createDeckButton(context, t.label, false, () -> setActiveTab(t));
             tabButtons[i] = btn;
-            tabBar.addView(btn, ChipViews.weightedParams(1f, i == tabs.length - 1 ? 0 : gap));
+            tabBar.addView(btn, ChipViews.weightedParams(1f, i == tabs.length - 1 ? 0 : tabGap));
         }
         inner.addView(tabBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
@@ -223,6 +229,7 @@ public final class PhonePortraitDeckView extends FrameLayout {
         this.opacityPreset = safe;
         controlBar.applyOpacity(safe);
         trackpadPanel.applyOpacity(safe);
+        keyboardPanel.applyOpacity(safe);
         selectionPanel.applyOpacity(safe);
         keyPanel.applyOpacity(safe);
         inputPanel.applyOpacity(safe);
@@ -244,9 +251,11 @@ public final class PhonePortraitDeckView extends FrameLayout {
     public void setActiveTab(Tab tab) {
         this.activeTab = tab;
         trackpadPanel.setVisibility(tab == Tab.TRACKPAD ? View.VISIBLE : View.GONE);
+        keyboardPanel.setVisibility(tab == Tab.KEYBOARD ? View.VISIBLE : View.GONE);
         selectionPanel.setVisibility(tab == Tab.SELECT ? View.VISIBLE : View.GONE);
         keyPanel.setVisibility(tab == Tab.KEYS ? View.VISIBLE : View.GONE);
         inputPanel.setVisibility(tab == Tab.INPUT ? View.VISIBLE : View.GONE);
+        controlBar.setVisibility(tab == Tab.KEYBOARD ? View.GONE : View.VISIBLE);
         syncState();
     }
 
@@ -308,6 +317,7 @@ public final class PhonePortraitDeckView extends FrameLayout {
         inputPanel.setCompactTyping(compactTyping);
         controlBar.syncState(compactTyping, inputPanel.isPasteMode());
         trackpadPanel.syncState();
+        keyboardPanel.syncState();
         selectionPanel.syncState();
 
         Tab[] tabs = Tab.values();
