@@ -1,20 +1,23 @@
 package com.limelight.deck.ui;
 
 import android.content.Context;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.limelight.deck.bridge.DeckPreferences;
 import com.limelight.deck.bridge.DeckSessionBridge;
 import com.limelight.deck.bridge.DeckSessionState;
 import com.limelight.deck.core.FormFactorClassifier;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.core.SessionHistory;
 import com.limelight.deck.input.DeckInputDispatcher;
 import com.limelight.deck.ui.components.ChipViews;
 import com.limelight.deck.ui.components.ControlBarView;
+import com.limelight.deck.ui.components.FloatingDragHelper;
 import com.limelight.deck.ui.components.KeyPanelView;
 import com.limelight.deck.ui.components.SelectionPanelView;
 import com.limelight.deck.ui.components.TextInputPanelView;
@@ -31,6 +34,9 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         void onCycleZoom();
         void onOpenMoreMenu();
         void onTrackpadPrefsChanged();
+        void onCycleOpacity();
+        float[] getSavedPosition(String slotKey);
+        void onSavePosition(String slotKey, float fracX, float fracY);
     }
 
     private enum DrawerTab {
@@ -46,10 +52,13 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         }
     }
 
-    private final LinearLayout capsule;
+    private final HostActions actions;
+    private final int marginPx;
+    private final FloatingDragHelper.DraggableLinearLayout capsule;
     private final TextView metricsText;
     private final TextView modeBtn;
     private final LinearLayout drawer;
+    private final TextView opacityChip;
     private final ControlBarView controlBar;
     private final TrackpadPanelView trackpadPanel;
     private final SelectionPanelView selectionPanel;
@@ -59,9 +68,13 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
 
     private boolean drawerOpen = false;
     private DrawerTab activeTab = DrawerTab.TRACKPAD;
-    private float capsuleDragStartY;
-    private float capsuleStartTranslationY;
-    private boolean capsuleDragging;
+    private PanelOpacityPreset opacityPreset;
+    private int currentImeInsetPx = 0;
+    private boolean drawerPendingReposition = false;
+    private boolean drawerPendingReclamp = false;
+    private float pendingDrawerFracX = 1f;
+    private float pendingDrawerFracY = 0.55f;
+    private final Runnable viewportResizeRunnable = this::applyViewportResize;
 
     public LandscapeOverlayDeckView(
             Context context,
@@ -69,19 +82,39 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
             DeckSessionBridge bridge,
             SessionHistory history,
             boolean initialShowHScroll,
+            PanelOpacityPreset initialOpacity,
             HostActions actions
     ) {
         super(context);
+        this.actions = actions;
+        this.marginPx = DeckTheme.dp(context, 8f);
+        this.opacityPreset = initialOpacity != null ? initialOpacity : PanelOpacityPreset.TRANSLUCENT;
 
         int gap = DeckTheme.dp(context, 6f);
         int pad = DeckTheme.dp(context, 8f);
 
-        // Collapsible floating capsule on the right edge
-        capsule = new LinearLayout(context);
+        // Collapsible floating capsule (free X/Y drag + tap to toggle drawer)
+        capsule = new FloatingDragHelper.DraggableLinearLayout(
+                context,
+                marginPx,
+                () -> currentImeInsetPx,
+                (fx, fy) -> savePosition(DeckPreferences.SLOT_LANDSCAPE_CAPSULE, fx, fy)
+        );
         capsule.setOrientation(LinearLayout.HORIZONTAL);
         capsule.setGravity(Gravity.CENTER_VERTICAL);
-        capsule.setBackground(DeckTheme.roundedRect(context, DeckTheme.PILL_BG, DeckTheme.BORDER, 18f, 1f));
-        capsule.setPadding(DeckTheme.dp(context, 10f), DeckTheme.dp(context, 5f), DeckTheme.dp(context, 6f), DeckTheme.dp(context, 5f));
+        capsule.setBackground(DeckTheme.roundedRect(
+                context,
+                DeckTheme.SURFACE_1,
+                DeckTheme.BORDER,
+                opacityPreset.panelBgAlpha,
+                opacityPreset.strokeAlpha,
+                18f,
+                1f
+        ));
+        capsule.setAlpha(opacityPreset.contentAlpha);
+        capsule.setPadding(DeckTheme.dp(context, 6f), DeckTheme.dp(context, 5f), DeckTheme.dp(context, 6f), DeckTheme.dp(context, 5f));
+
+        capsule.addView(FloatingDragHelper.createDragGrip(context), ChipViews.wrapParams(DeckTheme.dp(context, 4f)));
 
         metricsText = new TextView(context);
         metricsText.setTextColor(DeckTheme.TEXT_MUTED);
@@ -103,48 +136,49 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         });
         capsule.addView(moreBtn, ChipViews.wrapParams(0));
 
-        // Allow vertical dragging of the edge capsule so it never blocks PC UI
-        capsule.setOnTouchListener((v, event) -> {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    capsuleDragStartY = event.getRawY();
-                    capsuleStartTranslationY = capsule.getTranslationY();
-                    capsuleDragging = false;
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    float dy = event.getRawY() - capsuleDragStartY;
-                    if (Math.abs(dy) > DeckTheme.dp(context, 6f)) {
-                        capsuleDragging = true;
-                        capsule.setTranslationY(capsuleStartTranslationY + dy);
-                    }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    if (!capsuleDragging) {
-                        setDrawerOpen(!drawerOpen);
-                    }
-                    return true;
-                default:
-                    return false;
-            }
-        });
+        capsule.setOnClickListener(v -> setDrawerOpen(!drawerOpen));
 
-        LayoutParams capLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        capLp.topMargin = DeckTheme.dp(context, 12f);
-        capLp.setMarginEnd(DeckTheme.dp(context, 12f));
+        LayoutParams capLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         addView(capsule, capLp);
+        capsule.applySavedOrDefault(getSavedPosition(DeckPreferences.SLOT_LANDSCAPE_CAPSULE), 1f, 0f);
 
-        // Floating drawer panel
+        // Bounded floating drawer panel (draggable via header / grip)
         drawer = new LinearLayout(context);
         drawer.setOrientation(LinearLayout.VERTICAL);
-        drawer.setBackground(DeckTheme.roundedRect(context, DeckTheme.OVERLAY_BG, DeckTheme.BORDER, 14f, 1f));
+        drawer.setBackground(DeckTheme.roundedRect(
+                context,
+                DeckTheme.SURFACE_0,
+                DeckTheme.BORDER,
+                opacityPreset.panelBgAlpha,
+                opacityPreset.strokeAlpha,
+                14f,
+                1f
+        ));
+        drawer.setAlpha(opacityPreset.contentAlpha);
         drawer.setPadding(pad, pad, pad, pad);
         drawer.setVisibility(View.GONE);
+        drawer.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (!drawerOpen || v.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            if (drawerPendingReposition) {
+                drawerPendingReposition = false;
+                drawerPendingReclamp = false;
+                FloatingDragHelper.applyNormalizedPosition(
+                        drawer, marginPx, currentImeInsetPx, pendingDrawerFracX, pendingDrawerFracY);
+            } else if (drawerPendingReclamp) {
+                drawerPendingReclamp = false;
+                FloatingDragHelper.reclamp(drawer, marginPx, currentImeInsetPx);
+            }
+        });
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         hLp.bottomMargin = gap;
+
+        header.addView(FloatingDragHelper.createDragGrip(context), ChipViews.wrapParams(DeckTheme.dp(context, 4f)));
 
         DrawerTab[] tabs = DrawerTab.values();
         for (int i = 0; i < tabs.length; i++) {
@@ -153,8 +187,22 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
             tabBtns[i] = tb;
             header.addView(tb, ChipViews.weightedParams(1f, gap));
         }
+
+        opacityChip = ChipViews.createChip(context, opacityPreset.shortLabel, true, () -> {
+            if (actions != null) actions.onCycleOpacity();
+        });
+        header.addView(opacityChip, ChipViews.wrapParams(gap));
+
         TextView closeBtn = ChipViews.createChip(context, "收起", true, () -> setDrawerOpen(false));
         header.addView(closeBtn, ChipViews.wrapParams(0));
+
+        FloatingDragHelper.attachHandleDrag(
+                header,
+                drawer,
+                marginPx,
+                () -> currentImeInsetPx,
+                (fx, fy) -> savePosition(DeckPreferences.SLOT_LANDSCAPE_DRAWER, fx, fy)
+        );
         drawer.addView(header, hLp);
 
         controlBar = new ControlBarView(context, dispatcher, true);
@@ -187,13 +235,13 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
         );
         inputPanel.setOnModeChanged(this::syncState);
 
-        LayoutParams drLp = new LayoutParams(DeckTheme.dp(context, 360f), LayoutParams.MATCH_PARENT, Gravity.END);
-        drLp.topMargin = DeckTheme.dp(context, 52f);
-        drLp.bottomMargin = DeckTheme.dp(context, 10f);
-        drLp.setMarginEnd(DeckTheme.dp(context, 10f));
+        DisplayMetrics dm = context.getResources().getDisplayMetrics();
+        int[] drawerSize = computeDrawerSize(dm.widthPixels, dm.heightPixels);
+        LayoutParams drLp = new LayoutParams(drawerSize[0], drawerSize[1], Gravity.TOP | Gravity.START);
         addView(drawer, drLp);
 
         setTab(DrawerTab.TRACKPAD);
+        applyOpacity(this.opacityPreset);
     }
 
     public boolean isShowHorizontalScroll() {
@@ -201,9 +249,133 @@ public final class LandscapeOverlayDeckView extends FrameLayout {
     }
 
     public void setDrawerOpen(boolean open) {
+        boolean wasVisible = drawer.getVisibility() == View.VISIBLE;
         this.drawerOpen = open;
-        drawer.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (open) {
+            float[] saved = getSavedPosition(DeckPreferences.SLOT_LANDSCAPE_DRAWER);
+            final float fx = (saved != null && saved.length >= 2) ? saved[0] : 1f;
+            final float fy = (saved != null && saved.length >= 2) ? saved[1] : 0.55f;
+            if (!wasVisible || drawer.isLayoutRequested()) {
+                pendingDrawerFracX = fx;
+                pendingDrawerFracY = fy;
+                drawerPendingReposition = true;
+                drawerPendingReclamp = false;
+                drawer.setVisibility(View.VISIBLE);
+                drawer.post(() -> {
+                    if (!drawerOpen || !drawerPendingReposition || drawer.isLayoutRequested()) {
+                        return;
+                    }
+                    drawerPendingReposition = false;
+                    FloatingDragHelper.applyNormalizedPosition(
+                            drawer, marginPx, currentImeInsetPx, pendingDrawerFracX, pendingDrawerFracY);
+                });
+            } else {
+                drawerPendingReposition = false;
+                drawerPendingReclamp = false;
+                drawer.setVisibility(View.VISIBLE);
+                FloatingDragHelper.applyNormalizedPosition(drawer, marginPx, currentImeInsetPx, fx, fy);
+            }
+        } else {
+            drawerPendingReposition = false;
+            drawerPendingReclamp = false;
+            drawer.setVisibility(View.GONE);
+        }
         syncState();
+    }
+
+    public void applyOpacity(PanelOpacityPreset preset) {
+        PanelOpacityPreset safe = preset != null ? preset : PanelOpacityPreset.TRANSLUCENT;
+        this.opacityPreset = safe;
+        Context ctx = getContext();
+        capsule.setBackground(DeckTheme.roundedRect(
+                ctx, DeckTheme.SURFACE_1, DeckTheme.BORDER, safe.panelBgAlpha, safe.strokeAlpha, 18f, 1f));
+        capsule.setAlpha(safe.contentAlpha);
+        drawer.setBackground(DeckTheme.roundedRect(
+                ctx, DeckTheme.SURFACE_0, DeckTheme.BORDER, safe.panelBgAlpha, safe.strokeAlpha, 14f, 1f));
+        drawer.setAlpha(safe.contentAlpha);
+        opacityChip.setText(safe.shortLabel);
+        controlBar.applyOpacity(safe);
+        trackpadPanel.applyOpacity(safe);
+        selectionPanel.applyOpacity(safe);
+        keyPanel.applyOpacity(safe);
+        inputPanel.applyOpacity(safe);
+        ChipViews.applyOpacityTree(this, safe);
+        applyTextShadow(metricsText, safe);
+    }
+
+    public void applyBottomInset(int imeInsetPx) {
+        this.currentImeInsetPx = Math.max(0, imeInsetPx);
+        capsule.reclamp();
+        FloatingDragHelper.reclamp(drawer, marginPx, currentImeInsetPx);
+    }
+
+    public void resetPositions() {
+        drawerPendingReposition = false;
+        drawerPendingReclamp = false;
+        FloatingDragHelper.applyNormalizedPosition(capsule, marginPx, currentImeInsetPx, 1f, 0f);
+        FloatingDragHelper.applyNormalizedPosition(drawer, marginPx, currentImeInsetPx, 1f, 0.55f);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        removeCallbacks(viewportResizeRunnable);
+        post(viewportResizeRunnable);
+    }
+
+    private void applyViewportResize() {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int[] drawerSize = computeDrawerSize(w, h);
+        LayoutParams drLp = (LayoutParams) drawer.getLayoutParams();
+        boolean drawerSizeChanged = drLp != null && (drLp.width != drawerSize[0] || drLp.height != drawerSize[1]);
+        if (drawerSizeChanged) {
+            if (drawerOpen && drawer.getVisibility() == View.VISIBLE && !drawerPendingReposition) {
+                drawerPendingReclamp = true;
+            }
+            drLp.width = drawerSize[0];
+            drLp.height = drawerSize[1];
+            drawer.setLayoutParams(drLp);
+        } else if (drawerOpen && drawer.getVisibility() == View.VISIBLE) {
+            FloatingDragHelper.reclamp(drawer, marginPx, currentImeInsetPx);
+        }
+        capsule.reclamp();
+    }
+
+    private int[] computeDrawerSize(int viewportW, int viewportH) {
+        Context ctx = getContext();
+        int maxW = Math.max(1, viewportW - DeckTheme.dp(ctx, 20f));
+        int width = Math.min(DeckTheme.dp(ctx, 360f), maxW);
+
+        int maxH = Math.max(1, viewportH - DeckTheme.dp(ctx, 20f));
+        int desiredH = Math.round(viewportH * 0.78f);
+        int clampedH = Math.max(DeckTheme.dp(ctx, 220f), Math.min(DeckTheme.dp(ctx, 340f), desiredH));
+        int height = Math.min(clampedH, maxH);
+        return new int[] { width, height };
+    }
+
+    private float[] getSavedPosition(String slotKey) {
+        return actions != null ? actions.getSavedPosition(slotKey) : null;
+    }
+
+    private void savePosition(String slotKey, float fracX, float fracY) {
+        if (actions != null) {
+            actions.onSavePosition(slotKey, fracX, fracY);
+        }
+    }
+
+    private static void applyTextShadow(TextView tv, PanelOpacityPreset preset) {
+        if (preset == PanelOpacityPreset.TRANSPARENT) {
+            tv.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+        } else {
+            tv.setShadowLayer(0f, 0f, 0f, 0);
+        }
     }
 
     private void setTab(DrawerTab tab) {

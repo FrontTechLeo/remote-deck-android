@@ -37,6 +37,12 @@ public final class DeckTheme {
         ));
     }
 
+    public static int withAlpha(int color, float alpha) {
+        float clamped = Math.max(0f, Math.min(1f, Float.isFinite(alpha) ? alpha : 1f));
+        int a = Math.round(clamped * 255f);
+        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color));
+    }
+
     public static GradientDrawable roundedRect(Context context, int fillColor, int strokeColor, float radiusDp, float strokeDp) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
@@ -44,6 +50,25 @@ public final class DeckTheme {
         d.setCornerRadius(dp(context, radiusDp));
         if (strokeDp > 0f) {
             d.setStroke(Math.max(1, dp(context, strokeDp)), strokeColor);
+        }
+        return d;
+    }
+
+    public static GradientDrawable roundedRect(
+            Context context,
+            int fillColor,
+            int strokeColor,
+            float fillAlpha,
+            float strokeAlpha,
+            float radiusDp,
+            float strokeDp
+    ) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setColor(withAlpha(fillColor, fillAlpha));
+        d.setCornerRadius(dp(context, radiusDp));
+        if (strokeDp > 0f) {
+            d.setStroke(Math.max(1, dp(context, strokeDp)), withAlpha(strokeColor, strokeAlpha));
         }
         return d;
     }

@@ -744,4 +744,6 @@
     <string name="title_checkbox_full_screen">Enable Full Screen</string>
     <string name="summary_checkbox_full_screen">Hide system bars with immersive mode</string>
     <string name="game_menu_toggle_remote_deck">Toggle Remote Deck Workspace</string>
+    <string name="game_menu_enter_remote_deck">Return to Remote Deck Panel</string>
+    <string name="game_menu_exit_remote_deck">Switch to Classic UI (Hide Remote Deck)</string>
 </resources>

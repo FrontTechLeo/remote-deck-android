@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 
@@ -17,12 +18,14 @@ import com.limelight.deck.bridge.ArtemisDeckAdapter;
 import com.limelight.deck.bridge.DeckPreferences;
 import com.limelight.deck.bridge.DeckSessionState;
 import com.limelight.deck.core.FormFactorClassifier;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.core.SensitivityPreset;
 import com.limelight.deck.core.SessionHistory;
 import com.limelight.deck.input.DeckInputDispatcher;
 import com.limelight.deck.input.DirectTouchController;
 import com.limelight.deck.input.HardwareInputDetector;
 import com.limelight.deck.input.StylusHandler;
+import com.limelight.deck.ui.components.DeckRestorePill;
 import com.limelight.ui.StreamContainer;
 
 /**
@@ -55,9 +58,12 @@ public final class DeckWorkspaceController {
     private PhonePortraitDeckView portraitView;
     private LandscapeOverlayDeckView landscapeView;
     private TabletAdaptiveDeckView tabletView;
+    private ViewGroup hostParent;
+    private DeckRestorePill restorePill;
 
     private FormFactorClassifier.FormFactor currentFormFactor;
     private FormFactorClassifier.MouseMode currentMouseMode;
+    private PanelOpacityPreset currentOpacity;
     private boolean deckActive = false;
     private boolean destroyed = false;
     private int currentImeInsetPx = 0;
@@ -66,6 +72,17 @@ public final class DeckWorkspaceController {
     private String lastPerfSummary = "";
 
     private final ViewTreeObserver.OnGlobalLayoutListener imeListener = this::detectImeInset;
+    private final View.OnLayoutChangeListener hostLayoutChangeListener =
+            (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (destroyed) {
+                    return;
+                }
+                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                    if (restorePill != null && restorePill.getVisibility() == View.VISIBLE) {
+                        restorePill.reclamp();
+                    }
+                }
+            };
     private final Runnable metricsTicker = new Runnable() {
         @Override
         public void run() {
@@ -95,6 +112,7 @@ public final class DeckWorkspaceController {
         this.streamContainer = streamContainer;
         this.deckRoot = deckRoot;
         this.prefs = new DeckPreferences(game);
+        this.currentOpacity = prefs.getPanelOpacity();
 
         this.adapter = new ArtemisDeckAdapter(
                 game,
@@ -142,6 +160,25 @@ public final class DeckWorkspaceController {
         ));
 
         rebuildForCurrentConfiguration();
+        if (deckRoot.getParent() instanceof FrameLayout) {
+            hostParent = (FrameLayout) deckRoot.getParent();
+            hostParent.addOnLayoutChangeListener(hostLayoutChangeListener);
+            restorePill = new DeckRestorePill(
+                    game,
+                    DeckTheme.dp(game, 10f),
+                    () -> setDeckActive(true, true),
+                    () -> currentImeInsetPx,
+                    (fx, fy) -> prefs.setFloatingPosition(DeckPreferences.SLOT_RESTORE_PILL, fx, fy)
+            );
+            FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START
+            );
+            restorePill.setElevation(deckRoot.getElevation() + 1f);
+            restorePill.setVisibility(View.GONE);
+            hostParent.addView(restorePill, pillLp);
+        }
         deckRoot.getViewTreeObserver().addOnGlobalLayoutListener(imeListener);
 
         if (prefs.isDeckEnabled()) {
@@ -163,11 +200,17 @@ public final class DeckWorkspaceController {
         if (persist) {
             prefs.setDeckEnabled(active);
         }
-        if (this.deckActive == active && deckRoot.getVisibility() == (active ? View.VISIBLE : View.GONE)) {
+        boolean deckMatches = deckRoot.getVisibility() == (active ? View.VISIBLE : View.GONE);
+        boolean pillMatches = restorePill == null
+                || restorePill.getVisibility() == (active ? View.GONE : View.VISIBLE);
+        if (this.deckActive == active && deckMatches && pillMatches) {
             return;
         }
         this.deckActive = active;
         if (active) {
+            if (restorePill != null) {
+                restorePill.setVisibility(View.GONE);
+            }
             deckRoot.setVisibility(View.VISIBLE);
             rebuildForCurrentConfiguration();
             applyViewportLayout();
@@ -177,8 +220,19 @@ public final class DeckWorkspaceController {
             dispatcher.releaseAll();
             mainHandler.removeCallbacks(metricsTicker);
             deckRoot.setVisibility(View.GONE);
+            if (restorePill != null) {
+                restorePill.setVisibility(View.VISIBLE);
+                restorePill.applySavedOrDefault(
+                        prefs.getFloatingPosition(DeckPreferences.SLOT_RESTORE_PILL),
+                        1f,
+                        0f
+                );
+            }
             restoreFullViewport();
             applyViewportTransform(1f, 0f, 0f);
+            if (persist) {
+                adapter.showMessage("已切回经典界面，点击「快捷面板」或打开游戏菜单可随时恢复");
+            }
         }
     }
 
@@ -251,6 +305,13 @@ public final class DeckWorkspaceController {
         if (deckRoot.getViewTreeObserver().isAlive()) {
             deckRoot.getViewTreeObserver().removeOnGlobalLayoutListener(imeListener);
         }
+        if (hostParent != null) {
+            hostParent.removeOnLayoutChangeListener(hostLayoutChangeListener);
+            if (restorePill != null) {
+                hostParent.removeView(restorePill);
+                restorePill = null;
+            }
+        }
     }
 
     private void onPeripheralsChanged(boolean hasKeyboard, boolean hasMouse) {
@@ -299,6 +360,7 @@ public final class DeckWorkspaceController {
                     history,
                     prefs.getSplitRatio(),
                     showHScroll,
+                    currentOpacity,
                     new PhonePortraitDeckView.HostActions() {
                         @Override
                         public void onSplitRatioChanged(double ratio) {
@@ -338,6 +400,7 @@ public final class DeckWorkspaceController {
                     adapter,
                     history,
                     showHScroll,
+                    currentOpacity,
                     new LandscapeOverlayDeckView.HostActions() {
                         @Override
                         public void onToggleMouseMode() {
@@ -358,12 +421,28 @@ public final class DeckWorkspaceController {
                         public void onTrackpadPrefsChanged() {
                             persistTrackpadPrefs(landscapeView != null && landscapeView.isShowHorizontalScroll());
                         }
+
+                        @Override
+                        public void onCycleOpacity() {
+                            cycleOpacity();
+                        }
+
+                        @Override
+                        public float[] getSavedPosition(String slotKey) {
+                            return prefs.getFloatingPosition(slotKey);
+                        }
+
+                        @Override
+                        public void onSavePosition(String slotKey, float fracX, float fracY) {
+                            prefs.setFloatingPosition(slotKey, fracX, fracY);
+                        }
                     }
             );
             deckRoot.addView(landscapeView, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
             ));
+            landscapeView.applyBottomInset(currentImeInsetPx);
         } else {
             tabletView = new TabletAdaptiveDeckView(
                     game,
@@ -371,6 +450,7 @@ public final class DeckWorkspaceController {
                     adapter,
                     history,
                     showHScroll,
+                    currentOpacity,
                     new TabletAdaptiveDeckView.HostActions() {
                         @Override
                         public void onToggleMouseMode() {
@@ -391,6 +471,21 @@ public final class DeckWorkspaceController {
                         public void onTrackpadPrefsChanged() {
                             persistTrackpadPrefs(tabletView != null && tabletView.isShowHorizontalScroll());
                         }
+
+                        @Override
+                        public void onCycleOpacity() {
+                            cycleOpacity();
+                        }
+
+                        @Override
+                        public float[] getSavedPosition(String slotKey) {
+                            return prefs.getFloatingPosition(slotKey);
+                        }
+
+                        @Override
+                        public void onSavePosition(String slotKey, float fracX, float fracY) {
+                            prefs.setFloatingPosition(slotKey, fracX, fracY);
+                        }
                     }
             );
             tabletView.setAutoHideForPeripherals(
@@ -404,6 +499,7 @@ public final class DeckWorkspaceController {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
             ));
+            tabletView.applyBottomInset(currentImeInsetPx);
         }
 
         applyViewportLayout();
@@ -412,21 +508,40 @@ public final class DeckWorkspaceController {
     }
 
     private void detectImeInset() {
-        if (destroyed || !deckActive) {
+        if (destroyed) {
+            return;
+        }
+        if (!deckActive && (restorePill == null || restorePill.getVisibility() != View.VISIBLE)) {
+            return;
+        }
+        View frameAnchor = deckActive ? deckRoot : restorePill;
+        View measureRoot = frameAnchor.getRootView();
+        if (measureRoot == null) {
             return;
         }
         Rect visible = new Rect();
-        deckRoot.getWindowVisibleDisplayFrame(visible);
-        int screenHeight = deckRoot.getRootView().getHeight();
+        frameAnchor.getWindowVisibleDisplayFrame(visible);
+        int screenHeight = measureRoot.getHeight();
         int keypadHeight = Math.max(0, screenHeight - visible.bottom);
         int threshold = DeckTheme.dp(game, 120f);
         int nextInset = keypadHeight > threshold ? keypadHeight : 0;
         if (nextInset != currentImeInsetPx) {
             currentImeInsetPx = nextInset;
-            if (portraitView != null) {
-                portraitView.setImeVisible(currentImeInsetPx > 0);
+            if (deckActive) {
+                if (portraitView != null) {
+                    portraitView.setImeVisible(currentImeInsetPx > 0);
+                }
+                if (landscapeView != null) {
+                    landscapeView.applyBottomInset(currentImeInsetPx);
+                }
+                if (tabletView != null) {
+                    tabletView.applyBottomInset(currentImeInsetPx);
+                }
+                applyViewportLayout();
             }
-            applyViewportLayout();
+            if (restorePill != null) {
+                restorePill.reclamp();
+            }
         }
     }
 
@@ -510,6 +625,39 @@ public final class DeckWorkspaceController {
         prefs.setShowHorizontalScroll(showHScroll);
     }
 
+    private void cycleOpacity() {
+        currentOpacity = currentOpacity.next();
+        prefs.setPanelOpacity(currentOpacity);
+        if (portraitView != null) {
+            portraitView.applyOpacity(currentOpacity);
+        }
+        if (landscapeView != null) {
+            landscapeView.applyOpacity(currentOpacity);
+        }
+        if (tabletView != null) {
+            tabletView.applyOpacity(currentOpacity);
+        }
+        if (currentFormFactor == FormFactorClassifier.FormFactor.PHONE_PORTRAIT) {
+            adapter.showMessage("面板透明度：" + currentOpacity.label + "（横屏/平板悬浮模式效果最明显）");
+        } else {
+            adapter.showMessage("面板透明度：" + currentOpacity.label);
+        }
+    }
+
+    private void resetFloatingPositions() {
+        prefs.resetFloatingPositions();
+        if (landscapeView != null) {
+            landscapeView.resetPositions();
+        }
+        if (tabletView != null) {
+            tabletView.resetPositions();
+        }
+        if (restorePill != null) {
+            restorePill.applySavedOrDefault(null, 1f, 0f);
+        }
+        adapter.showMessage("已重置所有悬浮面板位置");
+    }
+
     private void syncActiveViews() {
         if (portraitView != null) portraitView.syncState();
         if (landscapeView != null) landscapeView.syncState();
@@ -536,6 +684,8 @@ public final class DeckWorkspaceController {
                 isLocalCursor ? "光标模式：当前本地光标（点切远端）" : "光标模式：当前远端光标（点切本地）",
                 "灵敏度：" + dispatcher.getSensitivity().label + "（切换下一档）",
                 dispatcher.isNaturalScroll() ? "滚动方向：自然滚动（点切传统）" : "滚动方向：传统滚动（点切自然）",
+                "面板透明度：" + currentOpacity.label + "（点击切换）",
+                "重置悬浮面板位置",
                 "从主机获取剪贴板",
                 "发送手机剪贴板到主机",
                 "一键释放所有卡键与拖拽锁",
@@ -570,28 +720,34 @@ public final class DeckWorkspaceController {
                             syncActiveViews();
                             break;
                         case 3:
-                            adapter.syncClipboardFromHost();
+                            cycleOpacity();
                             break;
                         case 4:
-                            adapter.syncClipboardToHost();
+                            resetFloatingPositions();
                             break;
                         case 5:
+                            adapter.syncClipboardFromHost();
+                            break;
+                        case 6:
+                            adapter.syncClipboardToHost();
+                            break;
+                        case 7:
                             dispatcher.releaseAll();
                             adapter.showMessage("已释放所有按键与拖拽锁");
                             break;
-                        case 6:
+                        case 8:
                             adapter.openHostMenu();
                             break;
-                        case 7:
+                        case 9:
                             showUacHelpDialog();
                             break;
-                        case 8:
+                        case 10:
                             adapter.showMessage("已记忆当前形态流配置：" + (savedProfile.isEmpty() ? "连接后自动保存" : savedProfile));
                             break;
-                        case 9:
+                        case 11:
                             adapter.exitDeckMode();
                             break;
-                        case 10:
+                        case 12:
                             adapter.disconnect();
                             break;
                     }

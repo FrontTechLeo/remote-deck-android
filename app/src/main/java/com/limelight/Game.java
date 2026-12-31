@@ -4307,6 +4307,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
     }
 
+    public boolean isRemoteDeckActive() {
+        return deckWorkspaceController != null && deckWorkspaceController.isDeckActive();
+    }
+
     public void disconnect() {
         if (prefConfig.smartClipboardSync) {
             getClipboard(-1);

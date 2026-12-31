@@ -10,6 +10,7 @@ import android.widget.TextView;
 import com.limelight.deck.bridge.DeckSessionBridge;
 import com.limelight.deck.core.KeyMap;
 import com.limelight.deck.core.ModifierStateMachine;
+import com.limelight.deck.core.PanelOpacityPreset;
 import com.limelight.deck.input.DeckInputDispatcher;
 import com.limelight.deck.ui.DeckTheme;
 
@@ -37,6 +38,7 @@ public final class ControlBarView extends LinearLayout {
     private Runnable onFocusInput;
     private Runnable onDismissIme;
     private Runnable onTogglePasteMode;
+    private PanelOpacityPreset opacityPreset = PanelOpacityPreset.TRANSLUCENT;
 
     public ControlBarView(Context context, DeckInputDispatcher dispatcher, boolean compact) {
         super(context);
@@ -133,6 +135,14 @@ public final class ControlBarView extends LinearLayout {
         this.onFocusInput = onFocusInput;
         this.onDismissIme = onDismissIme;
         this.onTogglePasteMode = onTogglePasteMode;
+    }
+
+    public void applyOpacity(PanelOpacityPreset preset) {
+        if (preset == null) {
+            return;
+        }
+        this.opacityPreset = preset;
+        ChipViews.applyOpacityTree(this, preset);
     }
 
     public void syncState(boolean compactTyping, boolean pasteMode) {
