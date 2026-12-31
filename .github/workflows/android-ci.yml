@@ -76,10 +76,18 @@ jobs:
         shell: bash
         run: |
           if [ -n "${DEBUG_KEYSTORE_BASE64}" ]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "${DEBUG_KEYSTORE_BASE64}" | base64 --decode > "$HOME/.android/debug.keystore"
-            chmod 600 "$HOME/.android/debug.keystore"
-            echo "Restored fixed debug keystore to $HOME/.android/debug.keystore"
+            KS_PATH="$RUNNER_TEMP/remote-deck-debug.keystore"
+            printf '%s' "${DEBUG_KEYSTORE_BASE64}" | tr -d '\r\n' | base64 --decode > "${KS_PATH}"
+            chmod 600 "${KS_PATH}"
+            echo "DEBUG_KEYSTORE_PATH=${KS_PATH}" >> "$GITHUB_ENV"
+            EXPECTED_SHA256="$(keytool -list -v -keystore "${KS_PATH}" -storepass android -alias androiddebugkey \
+              | awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
+            if [ -z "${EXPECTED_SHA256}" ]; then
+              echo "Error: Failed to read SHA-256 from restored debug keystore!"
+              exit 1
+            fi
+            echo "EXPECTED_DEBUG_SHA256=${EXPECTED_SHA256}" >> "$GITHUB_ENV"
+            echo "Restored fixed debug keystore (SHA-256: ${EXPECTED_SHA256})"
           else
             echo "DEBUG_KEYSTORE_BASE64 secret not set; falling back to ephemeral debug keystore."
           fi
@@ -95,14 +103,20 @@ jobs:
           echo "Building ABIs: ${TARGET_ABIS}"
           ./gradlew :app:assembleNonRoot_gameDebug -PtargetAbis="${TARGET_ABIS}" --stacktrace
 
-      - name: List built APKs and print signing cert SHA-256
+      - name: List built APKs and verify signing cert SHA-256
         shell: bash
         run: |
           ls -lh app/build/outputs/apk/nonRoot_game/debug/
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           for apk in app/build/outputs/apk/nonRoot_game/debug/*.apk; do
             echo "=== Signing cert: $(basename "$apk") ==="
-            "$APKSIGNER" verify --print-certs "$apk"
+            OUT="$("$APKSIGNER" verify --print-certs "$apk")"
+            echo "$OUT"
+            ACTUAL_SHA256="$(echo "$OUT" | awk '/SHA-256 digest:/ {print tolower($NF); exit}')"
+            if [ -n "${EXPECTED_DEBUG_SHA256:-}" ] && [ "${ACTUAL_SHA256}" != "${EXPECTED_DEBUG_SHA256}" ]; then
+              echo "Error: APK SHA-256 (${ACTUAL_SHA256}) does not match expected fixed debug keystore (${EXPECTED_DEBUG_SHA256})!"
+              exit 1
+            fi
           done
 
       - name: Upload arm64-v8a Debug APK
