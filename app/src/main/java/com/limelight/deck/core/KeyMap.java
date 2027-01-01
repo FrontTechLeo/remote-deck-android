@@ -193,19 +193,30 @@ public final class KeyMap {
     public static final ShortcutDef[] WINDOWS_SYSTEM_SHORTCUTS = new ShortcutDef[] {
             new ShortcutDef("Alt+Tab", VK_TAB, ModifierStateMachine.Modifier.ALT),
             new ShortcutDef("Win+Tab", VK_TAB, ModifierStateMachine.Modifier.WIN),
+            new ShortcutDef("Ctrl+Alt+Tab", VK_TAB, ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.ALT),
+            new ShortcutDef("Shift+Tab", VK_TAB, ModifierStateMachine.Modifier.SHIFT),
             new ShortcutDef("Win", VK_LWIN),
             new ShortcutDef("桌面 Win+D", VK_D, ModifierStateMachine.Modifier.WIN),
             new ShortcutDef("剪贴历史 Win+V", VK_V, ModifierStateMachine.Modifier.WIN),
             new ShortcutDef("任务管理", VK_ESCAPE, ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.SHIFT),
             new ShortcutDef("Alt+F4", VK_F4, ModifierStateMachine.Modifier.ALT),
+            new ShortcutDef("Alt+Enter", VK_RETURN, ModifierStateMachine.Modifier.ALT),
             new ShortcutDef("◀桌面", VK_LEFT, ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.WIN),
             new ShortcutDef("桌面▶", VK_RIGHT, ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.WIN),
+            new ShortcutDef("Win+Shift+←", VK_LEFT, ModifierStateMachine.Modifier.WIN, ModifierStateMachine.Modifier.SHIFT),
             new ShortcutDef("Ctrl+W", VK_W, ModifierStateMachine.Modifier.CTRL),
             new ShortcutDef("Ctrl+T", VK_T, ModifierStateMachine.Modifier.CTRL),
             new ShortcutDef("Ctrl+Shift+T", VK_T, ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.SHIFT),
             new ShortcutDef("Ctrl+S", VK_S, ModifierStateMachine.Modifier.CTRL),
             new ShortcutDef("Ctrl+F", VK_F, ModifierStateMachine.Modifier.CTRL),
             new ShortcutDef("Ctrl+L", VK_L, ModifierStateMachine.Modifier.CTRL),
+    };
+
+    public static final ShortcutDef[] DISPLAY_STREAM_SHORTCUTS = new ShortcutDef[] {
+            new ShortcutDef("Win+G", VK_G, ModifierStateMachine.Modifier.WIN),
+            new ShortcutDef("HDR Win+Alt+B", VK_B, ModifierStateMachine.Modifier.WIN, ModifierStateMachine.Modifier.ALT),
+            new ShortcutDef("切屏 Ctrl+Alt+Shift+F1", VK_F1, ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.ALT, ModifierStateMachine.Modifier.SHIFT),
+            new ShortcutDef("切屏 Ctrl+Alt+Shift+F12", VK_F12, ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.ALT, ModifierStateMachine.Modifier.SHIFT),
     };
 
     public static final ShortcutDef[] NAV_EDIT_KEYS = new ShortcutDef[] {
@@ -227,6 +238,7 @@ public final class KeyMap {
             new ShortcutDef("Ctrl+D", VK_D, ModifierStateMachine.Modifier.CTRL),
             new ShortcutDef("Ctrl+R", VK_R, ModifierStateMachine.Modifier.CTRL),
             new ShortcutDef("Ctrl+Z", VK_Z, ModifierStateMachine.Modifier.CTRL),
+            new ShortcutDef("Ctrl+V", VK_V, ModifierStateMachine.Modifier.CTRL),
     };
 
     public static final ShortcutDef[] FUNCTION_KEYS = new ShortcutDef[] {

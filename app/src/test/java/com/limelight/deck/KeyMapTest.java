@@ -5,6 +5,7 @@ import com.limelight.deck.core.ModifierStateMachine;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -76,5 +77,53 @@ public class KeyMapTest {
             rebuilt.append(chunk);
         }
         assertEquals(text, rebuilt.toString());
+    }
+
+    @Test
+    public void includesAllNativeSpecialKeysInKeyPanelGroups() {
+        List<KeyMap.ShortcutDef> all = new ArrayList<>();
+        all.addAll(Arrays.asList(KeyMap.WINDOWS_SYSTEM_SHORTCUTS));
+        all.addAll(Arrays.asList(KeyMap.DISPLAY_STREAM_SHORTCUTS));
+        all.addAll(Arrays.asList(KeyMap.NAV_EDIT_KEYS));
+        all.addAll(Arrays.asList(KeyMap.TERMINAL_SHORTCUTS));
+        all.addAll(Arrays.asList(KeyMap.FUNCTION_KEYS));
+
+        assertHasShortcut(all, KeyMap.VK_F11);
+        assertHasShortcut(all, KeyMap.VK_F4, ModifierStateMachine.Modifier.ALT);
+        assertHasShortcut(all, KeyMap.VK_RETURN, ModifierStateMachine.Modifier.ALT);
+        assertHasShortcut(all, KeyMap.VK_V, ModifierStateMachine.Modifier.CTRL);
+        assertHasShortcut(all, KeyMap.VK_LWIN);
+        assertHasShortcut(all, KeyMap.VK_D, ModifierStateMachine.Modifier.WIN);
+        assertHasShortcut(all, KeyMap.VK_G, ModifierStateMachine.Modifier.WIN);
+        assertHasShortcut(all, KeyMap.VK_TAB, ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.ALT);
+        assertHasShortcut(all, KeyMap.VK_TAB, ModifierStateMachine.Modifier.SHIFT);
+        assertHasShortcut(all, KeyMap.VK_LEFT, ModifierStateMachine.Modifier.WIN, ModifierStateMachine.Modifier.SHIFT);
+        assertHasShortcut(all, KeyMap.VK_F1,
+                ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.ALT, ModifierStateMachine.Modifier.SHIFT);
+        assertHasShortcut(all, KeyMap.VK_F12,
+                ModifierStateMachine.Modifier.CTRL, ModifierStateMachine.Modifier.ALT, ModifierStateMachine.Modifier.SHIFT);
+        assertHasShortcut(all, KeyMap.VK_B, ModifierStateMachine.Modifier.WIN, ModifierStateMachine.Modifier.ALT);
+
+        // Verify Win+Shift+Left and HDR live in the intended sections
+        assertHasShortcut(Arrays.asList(KeyMap.WINDOWS_SYSTEM_SHORTCUTS),
+                KeyMap.VK_LEFT, ModifierStateMachine.Modifier.WIN, ModifierStateMachine.Modifier.SHIFT);
+        assertHasShortcut(Arrays.asList(KeyMap.DISPLAY_STREAM_SHORTCUTS),
+                KeyMap.VK_B, ModifierStateMachine.Modifier.WIN, ModifierStateMachine.Modifier.ALT);
+        assertHasShortcut(Arrays.asList(KeyMap.TERMINAL_SHORTCUTS),
+                KeyMap.VK_V, ModifierStateMachine.Modifier.CTRL);
+    }
+
+    private static void assertHasShortcut(
+            List<KeyMap.ShortcutDef> defs,
+            int expectedVk,
+            ModifierStateMachine.Modifier... expectedMods
+    ) {
+        List<ModifierStateMachine.Modifier> expectedModList = Arrays.asList(expectedMods);
+        for (KeyMap.ShortcutDef def : defs) {
+            if (def.vkCode == expectedVk && Arrays.equals(def.modifiers, expectedMods)) {
+                return;
+            }
+        }
+        throw new AssertionError("Missing shortcut vk=0x" + Integer.toHexString(expectedVk) + " mods=" + expectedModList);
     }
 }

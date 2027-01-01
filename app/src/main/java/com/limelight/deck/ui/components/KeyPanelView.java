@@ -34,6 +34,7 @@ public final class KeyPanelView extends ScrollView {
         content.setPadding(0, 0, 0, DeckTheme.dp(context, 4f));
 
         addSection(content, context, "系统与窗口", KeyMap.WINDOWS_SYSTEM_SHORTCUTS, dispatcher, compact, gap);
+        addSection(content, context, "显示与串流", KeyMap.DISPLAY_STREAM_SHORTCUTS, dispatcher, compact, gap);
         addSection(content, context, "导航与编辑", KeyMap.NAV_EDIT_KEYS, dispatcher, compact, gap);
 
         // Terminal & Clipboard section
